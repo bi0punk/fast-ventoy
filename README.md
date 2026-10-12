@@ -1,25 +1,23 @@
-# Fast Ventoy
+# fast-ventoy
 
 Script Bash interactivo para crear un USB booteable con Ventoy en Linux. Detecta automáticamente dispositivos USB, descarga la última versión de Ventoy, verifica su integridad con SHA256 y la instala.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![ShellCheck](https://github.com/bi0punk/fast-ventoy/actions/workflows/ci.yml/badge.svg)](https://github.com/bi0punk/fast-ventoy/actions/workflows/ci.yml)
-[![GitHub last commit](https://img.shields.io/github/last-commit/bi0punk/fast-ventoy)](https://github.com/bi0punk/fast-ventoy/commits/main)
+[![Bash](https://img.shields.io/badge/Bash-4.0%2B-4EAA25?logo=gnubash)](https://www.gnu.org/software/bash/)
+[![CI](https://github.com/bi0punk/fast-ventoy/actions/workflows/ci.yml/badge.svg)](https://github.com/bi0punk/fast-ventoy/actions/workflows/ci.yml)
+[![Licencia](https://img.shields.io/badge/Licencia-MIT-blue)](LICENSE)
 
-## Tabla de Contenidos
+## Contenido
 
 - [Características](#características)
+- [Arquitectura](#arquitectura)
 - [Stack](#stack)
-- [Estructura](#estructura)
-- [Requisitos](#requisitos)
+- [Estructura del repositorio](#estructura-del-repositorio)
 - [Instalación](#instalación)
 - [Uso](#uso)
 - [Flujo interactivo](#flujo-interactivo)
-- [Tests](#tests)
-- [Configuración](#configuración)
-- [CI](#ci)
 - [Seguridad](#seguridad)
-- [Limitaciones / Roadmap](#limitaciones--roadmap)
+- [Tests / CI](#tests--ci)
+- [Roadmap](#roadmap)
 - [Licencia](#licencia)
 
 ## Características
@@ -34,16 +32,34 @@ Script Bash interactivo para crear un USB booteable con Ventoy en Linux. Detecta
 - Manejo de señales: `SIGINT` y `SIGTERM` limpian el entorno temporal y salen
 - Colores ANSI solo cuando la salida es un TTY (no corrompe logs ni pipes)
 - Tres modos de operación: instalar (`-i`), forzar instalación limpia (`-I`), actualizar (`-u`)
-- Control de errojo: verifica el código de salida de `Ventoy2Disk.sh`
+- Control de errores: verifica el código de salida de `Ventoy2Disk.sh`
+
+## Arquitectura
+
+```mermaid
+flowchart TD
+  START[Ejecución sudo ./fast_ventoy.sh] --> DEPS[check_dependencies]
+  DEPS --> SUDO[require_root_or_sudo]
+  SUDO --> USB[show_all_disks / get_usb_devices]
+  USB --> SEL[select_device con timeout 120s]
+  SEL --> CONF[confirm_device: escribir SI BORRAR /dev/sdX]
+  CONF --> UMOUNT[unmount_partitions]
+  UMOUNT --> MODE[select_mode: -i / -I / -u]
+  MODE --> DL[download_ventoy: GitHub Releases API + jq]
+  DL --> SHA[Verificación checksum SHA256]
+  SHA --> EXTRA[Extraer tarball]
+  EXTRA --> VENTOY[Instalar: Ventoy2Disk.sh]
+  VENTOY --> RESULT[show_result: instrucciones para copiar ISOs]
+```
 
 ## Stack
 
 - **Bash** (shell script, >= 4.0)
 - Dependencias del sistema: `lsblk`, `awk`, `grep`, `sed`, `tar`, `sha256sum`, `jq`, `curl` o `wget`
-- CI: [ShellCheck](https://www.shellcheck.cybercraft.io/)
+- CI: [ShellCheck](https://www.shellcheck.net/)
 - Sin librerías externas
 
-## Estructura
+## Estructura del repositorio
 
 ```
 fast-ventoy/
@@ -59,7 +75,9 @@ fast-ventoy/
 └── README.md
 ```
 
-## Requisitos
+## Instalación
+
+### Requisitos
 
 - Linux (probado en Debian/Ubuntu/Kali y derivados)
 - Bash >= 4.0
@@ -72,8 +90,6 @@ Instalación de dependencias en Debian/Ubuntu:
 ```bash
 sudo apt update && sudo apt install -y curl wget tar jq
 ```
-
-## Instalación
 
 ```bash
 git clone https://github.com/bi0punk/fast-ventoy.git
@@ -126,9 +142,17 @@ Si el usuario no responde un prompt en **120 segundos**, el script muestra un av
 
 Presionar `Ctrl+C` o recibir `SIGTERM` detiene el script de forma segura, ejecuta la limpieza del directorio temporal y muestra un mensaje de advertencia.
 
-## Tests
+## Seguridad
 
-El CI ejecuta ShellCheck para verificar la sintaxis del script:
+- **Descarga verificada:** se descarga el archivo `.sha256` del release de GitHub y se valida contra el tarball descargado con `sha256sum -c`
+- **Parseo seguro:** el JSON de la API de GitHub se procesa con `jq` en lugar de `grep`, evitando falsos positivos por formato inesperado
+- **Confirmación explícita:** se requiere escribir el texto exacto `SI BORRAR /dev/sdX` para proceder, previniendo escrituras accidentales
+- **Validación de sudo:** antes de cualquier operación con privilegios se verifica que `sudo` esté funcionando correctamente
+- **Directorio temporal limpio:** el directorio de descarga se crea con `mktemp -d` y se elimina en el `trap cleanup EXIT`, incluso ante interrupciones
+
+## Tests / CI
+
+CI: GitHub Actions ejecuta ShellCheck en cada push y pull request.
 
 ```bash
 # Localmente
@@ -138,41 +162,14 @@ shellcheck fast_ventoy.sh
 shellcheck -x -s bash fast_ventoy.sh
 ```
 
-## Configuración
+## Roadmap
 
-No requiere variables de entorno. El archivo `.env.example` es un placeholder.
-
-## CI
-
-GitHub Actions ejecuta ShellCheck en cada push y pull request:
-
-```yaml
-name: CI
-on: [push, pull_request]
-jobs:
-  shellcheck:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: ShellCheck
-        run: shellcheck *.sh
-```
-
-## Seguridad
-
-- **Descarga verificada:** se descarga el archivo `.sha256` del release de GitHub y se valida contra el tarball descargado con `sha256sum -c`
-- **Parseo seguro:** el JSON de la API de GitHub se procesa con `jq` en lugar de `grep`, evitando falsos positivos por formato inesperado
-- **Confirmación explícita:** se requiere escribir el texto exacto `SI BORRAR /dev/sdX` para proceder, previniendo escrituras accidentales
-- **Validación de sudo:** antes de cualquier operación con privilegios se verifica que `sudo` esté funcionando correctamente
-- **Directorio temporal limpio:** el directorio de descarga se crea con `mktemp -d` y se elimina en el `trap cleanup EXIT`, incluso ante interrupciones
-
-## Limitaciones / Roadmap
-
-- Solo Linux (no soporta macOS ni Windows)
-- No soporte para descarga manual de versiones específicas
-- Sin test automatizados más allá de ShellCheck
-- Futuro: selección de versión específica, modo no-interactivo, soporte para múltiples USBs en paralelo
+- [x] Instalación/actualización interactiva de Ventoy en USB
+- [x] Verificación SHA256 de la descarga
+- [ ] Selección de versión específica
+- [ ] Modo no-interactivo
+- [ ] Soporte para múltiples USBs en paralelo
 
 ## Licencia
 
-MIT
+MIT — ver [LICENSE](LICENSE).
