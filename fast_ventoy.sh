@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+export LC_ALL=C
 
 # ============================================================
 # Ventoy USB Interactivo
@@ -35,6 +36,7 @@ fi
 
 WORKDIR=""
 VENTOY_DIR=""
+SUDO=""
 RELEASE_TAG=""
 INSECURE=0
 ALLOW_INTERNAL=0
@@ -93,6 +95,8 @@ need_cmd() {
 
 check_dependencies() {
     need_cmd lsblk
+    need_cmd findmnt
+    need_cmd readlink
     need_cmd awk
     need_cmd grep
     need_cmd sed
@@ -111,11 +115,51 @@ check_dependencies() {
 download_file() {
     local url="$1"
     local output="$2"
+    local -a curl_opts=(
+        --fail
+        --location
+        --proto '=https'
+        --proto-redir '=https'
+        --tlsv1.2
+        --retry 3
+        --retry-delay 2
+        --connect-timeout 15
+    )
+
+    if [[ -t 1 ]]; then
+        curl_opts+=(--progress-bar)
+    else
+        curl_opts+=(--silent --show-error)
+    fi
 
     if command -v curl >/dev/null 2>&1; then
-        curl -L --fail --progress-bar "$url" -o "$output"
+        curl "${curl_opts[@]}" "$url" --output "$output"
     else
-        wget --show-progress -O "$output" "$url"
+        wget --https-only --tries=3 --timeout=15 --show-progress -O "$output" "$url"
+    fi
+}
+
+refresh_sudo() {
+    if [[ -z "$SUDO" ]]; then
+        return 0
+    fi
+
+    if sudo -n -v >/dev/null 2>&1; then
+        return 0
+    fi
+
+    info "Renovando credenciales de sudo..."
+    if ! sudo -v; then
+        err "Las credenciales de sudo caducaron o no son válidas."
+        exit 1
+    fi
+}
+
+run_sudo() {
+    if [[ -n "$SUDO" ]]; then
+        sudo "$@"
+    else
+        "$@"
     fi
 }
 
@@ -362,7 +406,16 @@ unmount_partitions() {
     info "Revisando particiones montadas..."
 
     local mounted_parts=()
-    mapfile -t mounted_parts < <(lsblk -lnpo NAME,MOUNTPOINT "$TARGET_DEV" | awk '$2 != "" {print $1}')
+    mapfile -t mounted_parts < <(
+        lsblk -J -o NAME,PATH,MOUNTPOINTS "$TARGET_DEV" 2>/dev/null \
+            | jq -r '
+                .blockdevices[]?
+                | ..
+                | objects
+                | select([.mountpoints[]? | select(. != null and . != "")] | length > 0)
+                | (.path // ("/dev/" + .name))
+            '
+    )
 
     if [[ "${#mounted_parts[@]}" -eq 0 ]]; then
         log "No hay particiones montadas."
@@ -372,11 +425,11 @@ unmount_partitions() {
     warn "Hay particiones montadas. Se intentarán desmontar."
     for part in "${mounted_parts[@]}"; do
         echo "Desmontando $part ..."
-        $SUDO umount "$part" || {
+        if ! run_sudo umount "$part"; then
             err "No se pudo desmontar $part"
             echo "Cierra ventanas del explorador de archivos o terminales usando el USB."
             exit 1
-        }
+        fi
     done
 
     sync
@@ -450,7 +503,7 @@ download_ventoy() {
     fi
 
     info "Extrayendo Ventoy..."
-    tar -xzf "$file" -C "$WORKDIR"
+    tar --no-same-owner -xzf "$file" -C "$WORKDIR"
 
     VENTOY_DIR="$(find "$WORKDIR" -maxdepth 1 -type d -name 'ventoy-*' | head -n 1)"
 
@@ -501,11 +554,16 @@ install_ventoy() {
     info "Ejecutando Ventoy2Disk.sh $VENTOY_MODE $TARGET_DEV"
     echo
 
-    $SUDO "$VENTOY_DIR/Ventoy2Disk.sh" "$VENTOY_MODE" "$TARGET_DEV" || {
-        err "Ventoy2Disk.sh falló con código de salida $?"
+    refresh_sudo
+
+    local rc=0
+    run_sudo "$VENTOY_DIR/Ventoy2Disk.sh" "$VENTOY_MODE" "$TARGET_DEV" || rc=$?
+
+    if (( rc != 0 )); then
+        err "Ventoy2Disk.sh falló con código de salida $rc"
         echo "El dispositivo podría estar en un estado inconsistente."
         exit 1
-    }
+    fi
 
     sync
     sleep 2
