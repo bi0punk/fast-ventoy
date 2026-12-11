@@ -191,6 +191,35 @@ download_file() {
     fi
 }
 
+http_get() {
+    local url="$1"
+    local token="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
+
+    if command -v curl >/dev/null 2>&1; then
+        local -a headers=(-H 'Accept: application/vnd.github+json')
+        if [[ -n "$token" ]]; then
+            headers+=(-H "Authorization: Bearer $token")
+        fi
+
+        curl --fail --silent --show-error --location \
+            --proto '=https' --proto-redir '=https' --tlsv1.2 \
+            --retry 3 --retry-delay 2 --connect-timeout 15 \
+            "${headers[@]}" "$url"
+    else
+        local -a wget_opts=(
+            --https-only
+            --tries=3
+            --timeout=15
+            --header='Accept: application/vnd.github+json'
+        )
+        if [[ -n "$token" ]]; then
+            wget_opts+=(--header="Authorization: Bearer $token")
+        fi
+
+        wget -qO- "${wget_opts[@]}" "$url"
+    fi
+}
+
 refresh_sudo() {
     if [[ -z "$SUDO" ]]; then
         return 0
@@ -821,16 +850,9 @@ download_ventoy() {
         fetch_error="No se encontró la versión ${REQUESTED_VENTOY_VERSION} de Ventoy."
     fi
 
-    if command -v curl >/dev/null 2>&1; then
-        if ! api_json="$(curl -fsSL "$api_url" 2>/dev/null)"; then
-            err "$fetch_error"
-            exit 1
-        fi
-    else
-        if ! api_json="$(wget -qO- "$api_url" 2>/dev/null)"; then
-            err "$fetch_error"
-            exit 1
-        fi
+    if ! api_json="$(http_get "$api_url")"; then
+        err "$fetch_error"
+        exit 1
     fi
 
     if ! jq -e . >/dev/null 2>&1 <<<"$api_json"; then

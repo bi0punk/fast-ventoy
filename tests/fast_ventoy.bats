@@ -403,6 +403,32 @@ MOCK
     [[ "$(mode_description)" == *"forzar instalación limpia"* ]]
 }
 
+@test "http_get envia Authorization si GITHUB_TOKEN esta definido" {
+    export ARGS_FILE="$BATS_TEST_TMPDIR/curl.args"
+    make_mock curl 'printf "%s\n" "$*" > "$ARGS_FILE"; printf "{}"'
+    GITHUB_TOKEN="token-demo"
+
+    run http_get "https://api.github.com/test"
+    [ "$status" -eq 0 ]
+
+    run cat "$ARGS_FILE"
+    [[ "$output" == *"Authorization: Bearer token-demo"* ]]
+    [[ "$output" == *"Accept: application/vnd.github+json"* ]]
+}
+
+@test "http_get no envia Authorization sin token" {
+    export ARGS_FILE="$BATS_TEST_TMPDIR/curl-notoken.args"
+    make_mock curl 'printf "%s\n" "$*" > "$ARGS_FILE"; printf "{}"'
+    GITHUB_TOKEN=""
+    GH_TOKEN=""
+
+    run http_get "https://api.github.com/test"
+    [ "$status" -eq 0 ]
+
+    run cat "$ARGS_FILE"
+    [[ "$output" != *"Authorization"* ]]
+}
+
 @test "install.sh instala y desinstala en DESTDIR" {
     local pkg="$BATS_TEST_TMPDIR/pkg"
 
