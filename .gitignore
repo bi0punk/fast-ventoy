@@ -1,10 +1,19 @@
+# Variables de entorno locales
 .env
-.venv/
-env/
-venv/
+
+# Logs y temporales
 *.log
+*.tmp
 *.swp
-*.bak
-*.orig
-*.rej
-*.DS_Store
+*.swo
+*~
+
+# Editores
+.idea/
+.vscode/
+
+# macOS
+.DS_Store
+
+# Build / distribución
+dist/
