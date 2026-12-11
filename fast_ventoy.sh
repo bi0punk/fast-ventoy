@@ -50,7 +50,7 @@ REQUESTED_MODE=""
 REQUESTED_VENTOY_VERSION=""
 
 cleanup() {
-    if (( INSTALLING )); then
+    if ((INSTALLING)); then
         warn "Instalación en curso: se conserva $WORKDIR por seguridad."
         return 0
     fi
@@ -64,7 +64,7 @@ on_signal() {
     local name="$1"
     local code="$2"
     echo
-    if (( INSTALLING )); then
+    if ((INSTALLING)); then
         warn "Señal $name durante la escritura. NO desconectes el USB."
         exit "$code"
     fi
@@ -87,9 +87,9 @@ _emit() {
     fi
 }
 
-log() { (( QUIET )) || _emit "${GREEN}[OK]${RESET} $*"; }
-info() { (( QUIET )) || _emit "${CYAN}[INFO]${RESET} $*"; }
-warn() { (( QUIET )) || _emit "${YELLOW}[WARN]${RESET} $*"; }
+log() { ((QUIET)) || _emit "${GREEN}[OK]${RESET} $*"; }
+info() { ((QUIET)) || _emit "${CYAN}[INFO]${RESET} $*"; }
+warn() { ((QUIET)) || _emit "${YELLOW}[WARN]${RESET} $*"; }
 err() { _emit "${RED}[ERROR]${RESET} $*" 2; }
 
 read_timed() {
@@ -226,7 +226,7 @@ require_root_or_sudo() {
 }
 
 header() {
-    if [[ -t 1 ]] && (( ! QUIET )); then
+    if [[ -t 1 ]] && ((!QUIET)); then
         clear
     fi
     echo -e "${BOLD}${BLUE}"
@@ -271,41 +271,53 @@ EOF
 parse_args() {
     while (($#)); do
         case "$1" in
-            -h|--help)
+            -h | --help)
                 usage
                 exit 0
                 ;;
-            -V|--version)
+            -V | --version)
                 printf '%s %s\n' "$SCRIPT_NAME" "$VERSION"
                 exit 0
                 ;;
-            -d|--device)
-                [[ $# -ge 2 ]] || { err "Falta el valor de $1"; exit 2; }
+            -d | --device)
+                [[ $# -ge 2 ]] || {
+                    err "Falta el valor de $1"
+                    exit 2
+                }
                 TARGET_DEV="$2"
                 shift
                 ;;
-            -m|--mode)
-                [[ $# -ge 2 ]] || { err "Falta el valor de $1"; exit 2; }
+            -m | --mode)
+                [[ $# -ge 2 ]] || {
+                    err "Falta el valor de $1"
+                    exit 2
+                }
                 REQUESTED_MODE="$2"
                 shift
                 ;;
             --ventoy-version)
-                [[ $# -ge 2 ]] || { err "Falta el valor de $1"; exit 2; }
+                [[ $# -ge 2 ]] || {
+                    err "Falta el valor de $1"
+                    exit 2
+                }
                 REQUESTED_VENTOY_VERSION="$2"
                 shift
                 ;;
             --log)
-                [[ $# -ge 2 ]] || { err "Falta el valor de $1"; exit 2; }
+                [[ $# -ge 2 ]] || {
+                    err "Falta el valor de $1"
+                    exit 2
+                }
                 LOG_FILE="$2"
                 shift
                 ;;
-            -y|--yes)
+            -y | --yes)
                 ASSUME_YES=1
                 ;;
-            -n|--dry-run)
+            -n | --dry-run)
                 DRY_RUN=1
                 ;;
-            -q|--quiet)
+            -q | --quiet)
                 QUIET=1
                 ;;
             --allow-internal)
@@ -338,13 +350,13 @@ normalize_mode() {
         "")
             return 0
             ;;
-        install|i|-i|1)
+        install | i | -i | 1)
             VENTOY_MODE="-i"
             ;;
-        force|force-install|I|-I|2)
+        force | force-install | I | -I | 2)
             VENTOY_MODE="-I"
             ;;
-        update|u|-u|3)
+        update | u | -u | 3)
             VENTOY_MODE="-u"
             ;;
         *)
@@ -363,8 +375,8 @@ show_all_disks() {
 
 get_usb_devices() {
     # Devuelve rutas de discos USB o removibles usando JSON (robusto ante columnas vacías).
-    lsblk -J -o NAME,PATH,TYPE,TRAN,RM 2>/dev/null \
-        | jq -r '
+    lsblk -J -o NAME,PATH,TYPE,TRAN,RM 2>/dev/null |
+        jq -r '
             .blockdevices[]?
             | ..
             | objects
@@ -376,14 +388,14 @@ get_usb_devices() {
                 or (.rm == "1")
               )
             | (.path // ("/dev/" + .name))
-        ' 2>/dev/null \
-        | sort -u
+        ' 2>/dev/null |
+        sort -u
 }
 
 is_removable_device() {
     local dev="$1"
-    lsblk -J -o NAME,PATH,TYPE,TRAN,RM "$dev" 2>/dev/null \
-        | jq -e '
+    lsblk -J -o NAME,PATH,TYPE,TRAN,RM "$dev" 2>/dev/null |
+        jq -e '
             .blockdevices[0]?
             | ((.tran // "" | ascii_downcase) == "usb")
               or (.rm == true)
@@ -435,7 +447,7 @@ validate_target_device() {
     done < <(lsblk -lnpo MOUNTPOINTS "$dev" 2>/dev/null || true)
 
     if ! is_removable_device "$dev"; then
-        if (( ALLOW_INTERNAL )); then
+        if ((ALLOW_INTERNAL)); then
             warn "Dispositivo no marcado como USB/removible; continuando por --allow-internal."
         else
             err "El dispositivo $dev no parece USB/removible."
@@ -503,10 +515,10 @@ select_device() {
         read_timed "Selecciona una opción: " opt
 
         case "$opt" in
-            q|Q)
+            q | Q)
                 exit 0
                 ;;
-            m|M)
+            m | M)
                 read_timed "Dispositivo destino, ejemplo /dev/sdb: " TARGET_DEV
                 ;;
             *)
@@ -515,12 +527,12 @@ select_device() {
                     exit 1
                 fi
 
-                if (( opt < 1 || opt > ${#devices[@]} )); then
+                if ((opt < 1 || opt > ${#devices[@]})); then
                     err "Número fuera de rango."
                     exit 1
                 fi
 
-                TARGET_DEV="${devices[$((opt-1))]}"
+                TARGET_DEV="${devices[$((opt - 1))]}"
                 ;;
         esac
     fi
@@ -531,12 +543,12 @@ select_device() {
 confirm_device() {
     local confirmation
 
-    if (( DRY_RUN )); then
+    if ((DRY_RUN)); then
         info "[dry-run] Confirmación destructiva omitida."
         return 0
     fi
 
-    if (( ASSUME_YES )); then
+    if ((ASSUME_YES)); then
         warn "Confirmación destructiva omitida por --yes sobre $TARGET_DEV."
         return 0
     fi
@@ -564,8 +576,8 @@ unmount_partitions() {
 
     local mounted_parts=()
     mapfile -t mounted_parts < <(
-        lsblk -J -o NAME,PATH,MOUNTPOINTS "$TARGET_DEV" 2>/dev/null \
-            | jq -r '
+        lsblk -J -o NAME,PATH,MOUNTPOINTS "$TARGET_DEV" 2>/dev/null |
+            jq -r '
                 .blockdevices[]?
                 | ..
                 | objects
@@ -579,7 +591,7 @@ unmount_partitions() {
         return
     fi
 
-    if (( DRY_RUN )); then
+    if ((DRY_RUN)); then
         info "[dry-run] Se desmontarían: ${mounted_parts[*]}"
         return 0
     fi
@@ -644,7 +656,7 @@ download_ventoy() {
         exit 1
     fi
 
-    if (( DRY_RUN )); then
+    if ((DRY_RUN)); then
         info "[dry-run] Release: ${RELEASE_TAG:-desconocido}"
         info "[dry-run] Descargaría: $url"
         if [[ -n "$RELEASE_TAG" ]]; then
@@ -675,7 +687,7 @@ download_ventoy() {
             err "La verificación de integridad falló. Abortando por seguridad."
             exit 1
         }
-    elif (( INSECURE )); then
+    elif ((INSECURE)); then
         warn "No se pudo descargar sha256.txt; verificación omitida por --insecure."
     else
         err "No se pudo descargar sha256.txt y no se permite continuar sin verificar."
@@ -706,7 +718,7 @@ select_mode() {
         return 0
     fi
 
-    if (( ASSUME_YES )); then
+    if ((ASSUME_YES)); then
         err "--yes requiere indicar --mode (install, force o update)."
         exit 2
     fi
@@ -731,7 +743,7 @@ select_mode() {
         3)
             VENTOY_MODE="-u"
             ;;
-        q|Q)
+        q | Q)
             exit 0
             ;;
         *)
@@ -746,7 +758,7 @@ install_ventoy() {
     info "Ejecutando Ventoy2Disk.sh $VENTOY_MODE $TARGET_DEV"
     echo
 
-    if (( DRY_RUN )); then
+    if ((DRY_RUN)); then
         info "[dry-run] Comando que se ejecutaría:"
         echo "  ${SUDO:+sudo }$VENTOY_DIR/Ventoy2Disk.sh $VENTOY_MODE $TARGET_DEV"
         return 0
@@ -759,7 +771,7 @@ install_ventoy() {
     run_sudo "$VENTOY_DIR/Ventoy2Disk.sh" "$VENTOY_MODE" "$TARGET_DEV" || rc=$?
     INSTALLING=0
 
-    if (( rc != 0 )); then
+    if ((rc != 0)); then
         err "Ventoy2Disk.sh falló con código de salida $rc"
         echo "El dispositivo podría estar en un estado inconsistente."
         exit 1
@@ -772,7 +784,7 @@ install_ventoy() {
 }
 
 show_result() {
-    if (( DRY_RUN )); then
+    if ((DRY_RUN)); then
         echo
         info "[dry-run] Simulación completada. No se modificó ningún dispositivo."
         return 0
@@ -811,7 +823,7 @@ main() {
 
     header
 
-    if (( ASSUME_YES )) && [[ -z "$TARGET_DEV" ]]; then
+    if ((ASSUME_YES)) && [[ -z "$TARGET_DEV" ]]; then
         err "--yes requiere indicar --device."
         exit 2
     fi
@@ -824,7 +836,7 @@ main() {
     check_dependencies
     normalize_mode
 
-    if (( DRY_RUN )); then
+    if ((DRY_RUN)); then
         warn "Modo dry-run: no se escribirá en ningún dispositivo."
     else
         require_root_or_sudo
