@@ -35,6 +35,8 @@ fi
 
 WORKDIR=""
 VENTOY_DIR=""
+RELEASE_TAG=""
+INSECURE=0
 
 cleanup() {
     if [[ -n "${WORKDIR:-}" && -d "$WORKDIR" ]]; then
@@ -114,6 +116,31 @@ download_file() {
     else
         wget --show-progress -O "$output" "$url"
     fi
+}
+
+verify_sha256() {
+    local file="$1"
+    local sums="$2"
+    local base expected actual
+
+    base="$(basename "$file")"
+    expected="$(awk -v f="$base" '$2 == f { print $1; exit }' "$sums")"
+
+    if [[ -z "$expected" ]]; then
+        err "El archivo sha256.txt no contiene un hash para $base."
+        return 1
+    fi
+
+    actual="$(sha256sum "$file" | awk '{ print $1 }')"
+
+    if [[ "$actual" != "$expected" ]]; then
+        err "SHA256 no coincide para $base"
+        echo "  esperado: $expected"
+        echo "  obtenido: $actual"
+        return 1
+    fi
+
+    log "Checksum SHA256 verificado."
 }
 
 require_root_or_sudo() {
@@ -315,6 +342,7 @@ download_ventoy() {
 
     local url
     url="$(jq -r '[.assets[]? | select(.name | test("^ventoy-[0-9.]+-linux\\.tar\\.gz$"))][0].browser_download_url // empty' <<<"$api_json")"
+    RELEASE_TAG="$(jq -r '.tag_name // empty' <<<"$api_json")"
 
     if [[ -z "$url" ]]; then
         err "No pude obtener automáticamente el enlace de Ventoy."
@@ -332,15 +360,25 @@ download_ventoy() {
     log "Descarga completada."
 
     info "Verificando checksum SHA256..."
-    local sha256_url="${url}.sha256"
-    local sha256_file
-    sha256_file="${WORKDIR}/$(basename "$url").sha256"
-    download_file "$sha256_url" "$sha256_file" || warn "No se pudo descargar sha256, verificación omitida."
-    if [[ -f "$sha256_file" ]]; then
-        echo "$(cat "$sha256_file")  $file" | sha256sum -c || { err "SHA256 mismatch!"; exit 1; }
-        log "Checksum SHA256 verificado."
+    if [[ -z "$RELEASE_TAG" ]]; then
+        err "No pude determinar el tag del release de Ventoy."
+        exit 1
+    fi
+
+    local sha256_url="https://github.com/ventoy/Ventoy/releases/download/${RELEASE_TAG}/sha256.txt"
+    local sha256_file="${WORKDIR}/sha256.txt"
+
+    if download_file "$sha256_url" "$sha256_file"; then
+        verify_sha256 "$file" "$sha256_file" || {
+            err "La verificación de integridad falló. Abortando por seguridad."
+            exit 1
+        }
+    elif (( INSECURE )); then
+        warn "No se pudo descargar sha256.txt; verificación omitida por --insecure."
     else
-        warn "Archivo sha256 no disponible. Continuando sin verificación."
+        err "No se pudo descargar sha256.txt y no se permite continuar sin verificar."
+        echo "Usa --insecure solo si confías en la red y el origen."
+        exit 1
     fi
 
     info "Extrayendo Ventoy..."
