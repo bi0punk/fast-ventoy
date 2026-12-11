@@ -380,6 +380,34 @@ parse_args() {
                 LOG_FILE="$2"
                 shift
                 ;;
+            --device=*)
+                TARGET_DEV="${1#*=}"
+                if [[ -z "$TARGET_DEV" ]]; then
+                    err "Falta el valor de --device"
+                    exit 2
+                fi
+                ;;
+            --mode=*)
+                REQUESTED_MODE="${1#*=}"
+                if [[ -z "$REQUESTED_MODE" ]]; then
+                    err "Falta el valor de --mode"
+                    exit 2
+                fi
+                ;;
+            --ventoy-version=*)
+                REQUESTED_VENTOY_VERSION="${1#*=}"
+                if [[ -z "$REQUESTED_VENTOY_VERSION" ]]; then
+                    err "Falta el valor de --ventoy-version"
+                    exit 2
+                fi
+                ;;
+            --log=*)
+                LOG_FILE="${1#*=}"
+                if [[ -z "$LOG_FILE" ]]; then
+                    err "Falta el valor de --log"
+                    exit 2
+                fi
+                ;;
             -y | --yes)
                 ASSUME_YES=1
                 ;;

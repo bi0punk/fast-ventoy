@@ -23,6 +23,10 @@ y este proyecto sigue [Semantic Versioning](https://semver.org/lang/es/).
 - La consulta a la API de GitHub usa HTTPS/TLS 1.2+, reintentos y timeout, y admite
   `GITHUB_TOKEN`/`GH_TOKEN` para evitar límites de tasa.
 
+### Añadido
+
+- Soporte de `--opcion=valor` (por ejemplo `--device=/dev/sdb`).
+
 ## [2.0.0] - 2026-12-11
 
 ### Corregido

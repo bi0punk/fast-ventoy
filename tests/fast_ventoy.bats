@@ -456,6 +456,19 @@ MOCK
     [[ "$output" == *"--mode"* ]]
 }
 
+@test "acepta opciones con formato --opcion=valor" {
+    run bash "$PROJECT_ROOT/fast_ventoy.sh" --device=/dev/null --mode=nope
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"Modo inválido"* ]]
+    [[ "$output" != *"Opción desconocida"* ]]
+}
+
+@test "rechaza --device= vacio" {
+    run bash "$PROJECT_ROOT/fast_ventoy.sh" --device=
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"Falta el valor de --device"* ]]
+}
+
 @test "--yes sin --device es rechazado" {
     run bash "$PROJECT_ROOT/fast_ventoy.sh" --yes --mode install
     [ "$status" -eq 2 ]
