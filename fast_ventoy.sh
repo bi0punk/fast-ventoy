@@ -3,20 +3,19 @@ set -Eeuo pipefail
 export LC_ALL=C
 
 # ============================================================
-# Ventoy USB Interactivo
-# Autor: systec / ChatGPT
-# Objetivo:
-#   - Detectar pendrives USB
-#   - Descargar la última versión de Ventoy para Linux
-#   - Instalar o actualizar Ventoy
-#   - Dejar el pendrive listo para copiar ISOs
+# fast-ventoy - Instalador interactivo de Ventoy para Linux
+# Repositorio: https://github.com/bi0punk/fast-ventoy
+# Licencia: MIT
 #
-# Probado para Linux.
 # ADVERTENCIA:
-#   Instalar Ventoy en modo instalación BORRA el dispositivo elegido.
+#   Instalar Ventoy puede BORRAR el dispositivo elegido.
 # ============================================================
 
-if [[ -t 1 ]]; then
+readonly SCRIPT_NAME="${BASH_SOURCE[0]##*/}"
+readonly VERSION="2.0.0"
+readonly PROMPT_TIMEOUT="${PROMPT_TIMEOUT:-120}"
+
+if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
     RED="\033[31m"
     GREEN="\033[32m"
     YELLOW="\033[33m"
@@ -40,41 +39,63 @@ SUDO=""
 RELEASE_TAG=""
 INSECURE=0
 ALLOW_INTERNAL=0
+DRY_RUN=0
+ASSUME_YES=0
+QUIET=0
+LOG_FILE=""
+INSTALLING=0
+TARGET_DEV=""
+VENTOY_MODE=""
+REQUESTED_MODE=""
+REQUESTED_VENTOY_VERSION=""
 
 cleanup() {
+    if (( INSTALLING )); then
+        warn "Instalación en curso: se conserva $WORKDIR por seguridad."
+        return 0
+    fi
+
     if [[ -n "${WORKDIR:-}" && -d "$WORKDIR" ]]; then
         rm -rf "$WORKDIR"
     fi
 }
-trap cleanup EXIT
-trap 'warn "Interrumpido por el usuario (SIGINT)."; cleanup; exit 130' SIGINT
-trap 'warn "Señal recibida (SIGTERM)."; cleanup; exit 143' SIGTERM
 
-log() {
-    echo -e "${GREEN}[OK]${RESET} $*"
-}
-
-info() {
-    echo -e "${CYAN}[INFO]${RESET} $*"
-}
-
-warn() {
-    echo -e "${YELLOW}[WARN]${RESET} $*"
-}
-
-err() {
-    echo -e "${RED}[ERROR]${RESET} $*" >&2
-}
-
-pause() {
+on_signal() {
+    local name="$1"
+    local code="$2"
     echo
-    read -rp "Presiona ENTER para continuar..." || true
+    if (( INSTALLING )); then
+        warn "Señal $name durante la escritura. NO desconectes el USB."
+        exit "$code"
+    fi
+    warn "Interrumpido ($name)."
+    exit "$code"
 }
+
+trap cleanup EXIT
+trap 'on_signal SIGINT 130' SIGINT
+trap 'on_signal SIGTERM 143' SIGTERM
+
+_emit() {
+    local message="$1"
+    local fd="${2:-1}"
+
+    printf '%s\n' "$message" >&"$fd"
+
+    if [[ -n "$LOG_FILE" ]]; then
+        printf '%s\n' "$message" >>"$LOG_FILE"
+    fi
+}
+
+log() { (( QUIET )) || _emit "${GREEN}[OK]${RESET} $*"; }
+info() { (( QUIET )) || _emit "${CYAN}[INFO]${RESET} $*"; }
+warn() { (( QUIET )) || _emit "${YELLOW}[WARN]${RESET} $*"; }
+err() { _emit "${RED}[ERROR]${RESET} $*" 2; }
 
 read_timed() {
     local prompt="$1"
     local varname="$2"
-    local timeout="${3:-120}"
+    local timeout="${3:-$PROMPT_TIMEOUT}"
     local input=""
 
     if ! IFS= read -r -t "$timeout" -p "$prompt" input; then
@@ -205,10 +226,12 @@ require_root_or_sudo() {
 }
 
 header() {
-    clear
+    if [[ -t 1 ]] && (( ! QUIET )); then
+        clear
+    fi
     echo -e "${BOLD}${BLUE}"
     echo "============================================================"
-    echo "        VENTOY USB INTERACTIVO - LINUX"
+    echo "        VENTOY USB INTERACTIVO - LINUX (v${VERSION})"
     echo "============================================================"
     echo -e "${RESET}"
     echo "Este script dejará un pendrive listo para copiar ISOs."
@@ -216,6 +239,119 @@ header() {
     echo -e "${RED}${BOLD}IMPORTANTE:${RESET} instalar Ventoy puede borrar el USB completo."
     echo "Nunca selecciones tu disco interno."
     echo
+}
+
+usage() {
+    cat <<EOF
+${SCRIPT_NAME} ${VERSION} - Instalador interactivo de Ventoy para Linux
+
+Uso: ${SCRIPT_NAME} [opciones]
+
+Opciones:
+  -d, --device DEV         Dispositivo destino (ej. /dev/sdb)
+  -m, --mode MODE          Modo: install, force o update
+  -y, --yes                No pedir confirmación (requiere --device)
+      --ventoy-version V   Instalar una versión concreta (ej. 1.1.19)
+      --allow-internal     Permitir discos no marcados como removibles
+      --insecure           Omitir SHA256 si no se puede descargar sha256.txt
+  -n, --dry-run            Mostrar acciones sin escribir en el dispositivo
+  -q, --quiet              Menos salida
+      --log FILE           Guardar un log en FILE
+  -V, --version            Mostrar la versión
+  -h, --help               Mostrar esta ayuda
+
+Ejemplos:
+  ${SCRIPT_NAME}
+  ${SCRIPT_NAME} --device /dev/sdb --mode install
+  ${SCRIPT_NAME} --device /dev/sdb --mode update --yes
+  ${SCRIPT_NAME} --dry-run --device /dev/sdb --mode force
+EOF
+}
+
+parse_args() {
+    while (($#)); do
+        case "$1" in
+            -h|--help)
+                usage
+                exit 0
+                ;;
+            -V|--version)
+                printf '%s %s\n' "$SCRIPT_NAME" "$VERSION"
+                exit 0
+                ;;
+            -d|--device)
+                [[ $# -ge 2 ]] || { err "Falta el valor de $1"; exit 2; }
+                TARGET_DEV="$2"
+                shift
+                ;;
+            -m|--mode)
+                [[ $# -ge 2 ]] || { err "Falta el valor de $1"; exit 2; }
+                REQUESTED_MODE="$2"
+                shift
+                ;;
+            --ventoy-version)
+                [[ $# -ge 2 ]] || { err "Falta el valor de $1"; exit 2; }
+                REQUESTED_VENTOY_VERSION="$2"
+                shift
+                ;;
+            --log)
+                [[ $# -ge 2 ]] || { err "Falta el valor de $1"; exit 2; }
+                LOG_FILE="$2"
+                shift
+                ;;
+            -y|--yes)
+                ASSUME_YES=1
+                ;;
+            -n|--dry-run)
+                DRY_RUN=1
+                ;;
+            -q|--quiet)
+                QUIET=1
+                ;;
+            --allow-internal)
+                ALLOW_INTERNAL=1
+                ;;
+            --insecure)
+                INSECURE=1
+                ;;
+            --)
+                shift
+                break
+                ;;
+            -*)
+                err "Opción desconocida: $1"
+                usage >&2
+                exit 2
+                ;;
+            *)
+                err "Argumento inesperado: $1"
+                usage >&2
+                exit 2
+                ;;
+        esac
+        shift
+    done
+}
+
+normalize_mode() {
+    case "${REQUESTED_MODE:-}" in
+        "")
+            return 0
+            ;;
+        install|i|-i|1)
+            VENTOY_MODE="-i"
+            ;;
+        force|force-install|I|-I|2)
+            VENTOY_MODE="-I"
+            ;;
+        update|u|-u|3)
+            VENTOY_MODE="-u"
+            ;;
+        *)
+            err "Modo inválido: $REQUESTED_MODE (usa install, force o update)"
+            exit 2
+            ;;
+    esac
 }
 
 show_all_disks() {
@@ -309,8 +445,40 @@ validate_target_device() {
     fi
 }
 
+verify_target_device() {
+    TARGET_DEV="$(readlink -f "$TARGET_DEV" 2>/dev/null || printf '%s' "$TARGET_DEV")"
+
+    if [[ ! -b "$TARGET_DEV" ]]; then
+        err "El dispositivo no existe: $TARGET_DEV"
+        exit 1
+    fi
+
+    local dev_type
+    dev_type="$(lsblk -dno TYPE "$TARGET_DEV" | head -n 1 | tr -d '[:space:]')"
+
+    if [[ "$dev_type" != "disk" ]]; then
+        err "Debes seleccionar el disco completo, no una partición."
+        echo "Ejemplo correcto: /dev/sdb"
+        echo "Ejemplo incorrecto: /dev/sdb1"
+        exit 1
+    fi
+
+    validate_target_device "$TARGET_DEV"
+
+    echo
+    echo -e "${BOLD}${YELLOW}Dispositivo seleccionado:${RESET}"
+    lsblk -o NAME,SIZE,FSTYPE,LABEL,MOUNTPOINTS,MODEL,SERIAL,TRAN,RM "$TARGET_DEV"
+    echo
+}
+
 select_device() {
     local devices=() opt i dev
+
+    if [[ -n "$TARGET_DEV" ]]; then
+        info "Usando dispositivo indicado por parámetro: $TARGET_DEV"
+        verify_target_device
+        return 0
+    fi
 
     mapfile -t devices < <(get_usb_devices)
 
@@ -357,33 +525,22 @@ select_device() {
         esac
     fi
 
-    TARGET_DEV="$(readlink -f "$TARGET_DEV" 2>/dev/null || printf '%s' "$TARGET_DEV")"
-
-    if [[ ! -b "$TARGET_DEV" ]]; then
-        err "El dispositivo no existe: $TARGET_DEV"
-        exit 1
-    fi
-
-    local dev_type
-    dev_type="$(lsblk -dno TYPE "$TARGET_DEV" | head -n 1 | tr -d '[:space:]')"
-
-    if [[ "$dev_type" != "disk" ]]; then
-        err "Debes seleccionar el disco completo, no una partición."
-        echo "Ejemplo correcto: /dev/sdb"
-        echo "Ejemplo incorrecto: /dev/sdb1"
-        exit 1
-    fi
-
-    validate_target_device "$TARGET_DEV"
-
-    echo
-    echo -e "${BOLD}${YELLOW}Dispositivo seleccionado:${RESET}"
-    lsblk -o NAME,SIZE,FSTYPE,LABEL,MOUNTPOINTS,MODEL,SERIAL,TRAN,RM "$TARGET_DEV"
-    echo
+    verify_target_device
 }
 
 confirm_device() {
     local confirmation
+
+    if (( DRY_RUN )); then
+        info "[dry-run] Confirmación destructiva omitida."
+        return 0
+    fi
+
+    if (( ASSUME_YES )); then
+        warn "Confirmación destructiva omitida por --yes sobre $TARGET_DEV."
+        return 0
+    fi
+
     echo -e "${RED}${BOLD}ADVERTENCIA FINAL:${RESET}"
     echo "El dispositivo seleccionado es:"
     echo
@@ -422,6 +579,11 @@ unmount_partitions() {
         return
     fi
 
+    if (( DRY_RUN )); then
+        info "[dry-run] Se desmontarían: ${mounted_parts[*]}"
+        return 0
+    fi
+
     warn "Hay particiones montadas. Se intentarán desmontar."
     for part in "${mounted_parts[@]}"; do
         echo "Desmontando $part ..."
@@ -439,9 +601,19 @@ unmount_partitions() {
 download_ventoy() {
     WORKDIR="$(mktemp -d)"
 
-    info "Consultando última versión de Ventoy desde GitHub..."
+    local api_url
+    local version_label="última versión"
 
-    local api_url="https://api.github.com/repos/ventoy/Ventoy/releases/latest"
+    if [[ -n "$REQUESTED_VENTOY_VERSION" ]]; then
+        local requested="${REQUESTED_VENTOY_VERSION#v}"
+        api_url="https://api.github.com/repos/ventoy/Ventoy/releases/tags/v${requested}"
+        version_label="versión ${requested}"
+    else
+        api_url="https://api.github.com/repos/ventoy/Ventoy/releases/latest"
+    fi
+
+    info "Consultando ${version_label} de Ventoy desde GitHub..."
+
     local api_json
 
     if command -v curl >/dev/null 2>&1; then
@@ -470,6 +642,15 @@ download_ventoy() {
         echo "Puedes descargarlo manualmente desde:"
         echo "  https://www.ventoy.net/en/download.html"
         exit 1
+    fi
+
+    if (( DRY_RUN )); then
+        info "[dry-run] Release: ${RELEASE_TAG:-desconocido}"
+        info "[dry-run] Descargaría: $url"
+        if [[ -n "$RELEASE_TAG" ]]; then
+            info "[dry-run] Verificaría SHA256 con: https://github.com/ventoy/Ventoy/releases/download/${RELEASE_TAG}/sha256.txt"
+        fi
+        return 0
     fi
 
     local file
@@ -519,6 +700,17 @@ download_ventoy() {
 
 select_mode() {
     local mode
+
+    if [[ -n "$VENTOY_MODE" ]]; then
+        info "Modo seleccionado por parámetro: $VENTOY_MODE"
+        return 0
+    fi
+
+    if (( ASSUME_YES )); then
+        err "--yes requiere indicar --mode (install, force o update)."
+        exit 2
+    fi
+
     echo
     echo -e "${BOLD}Modo de operación:${RESET}"
     echo
@@ -554,10 +746,18 @@ install_ventoy() {
     info "Ejecutando Ventoy2Disk.sh $VENTOY_MODE $TARGET_DEV"
     echo
 
+    if (( DRY_RUN )); then
+        info "[dry-run] Comando que se ejecutaría:"
+        echo "  ${SUDO:+sudo }$VENTOY_DIR/Ventoy2Disk.sh $VENTOY_MODE $TARGET_DEV"
+        return 0
+    fi
+
     refresh_sudo
 
+    INSTALLING=1
     local rc=0
     run_sudo "$VENTOY_DIR/Ventoy2Disk.sh" "$VENTOY_MODE" "$TARGET_DEV" || rc=$?
+    INSTALLING=0
 
     if (( rc != 0 )); then
         err "Ventoy2Disk.sh falló con código de salida $rc"
@@ -572,16 +772,32 @@ install_ventoy() {
 }
 
 show_result() {
+    if (( DRY_RUN )); then
+        echo
+        info "[dry-run] Simulación completada. No se modificó ningún dispositivo."
+        return 0
+    fi
+
     echo
     echo -e "${BOLD}${GREEN}Estado final del dispositivo:${RESET}"
     echo
     lsblk -o NAME,SIZE,FSTYPE,LABEL,MOUNTPOINTS,MODEL "$TARGET_DEV"
     echo
 
+    local labels
+    labels="$(lsblk -no LABEL "$TARGET_DEV" 2>/dev/null || true)"
+    if grep -qE 'VTOYEFI|Ventoy' <<<"$labels"; then
+        log "Particiones de Ventoy detectadas en $TARGET_DEV."
+    else
+        warn "No se detectaron labels de Ventoy; verifica el estado del dispositivo."
+    fi
+    echo
+
     echo -e "${BOLD}Siguiente paso:${RESET}"
     echo "1. Desconecta y conecta nuevamente el pendrive si tu sistema no lo monta solo."
     echo "2. Copia tus archivos ISO directamente a la partición grande del USB."
     echo "3. Arranca el equipo desde USB y Ventoy mostrará el menú de ISOs."
+    echo "4. Expulsa el USB de forma segura antes de desconectarlo."
     echo
 
     echo "Ejemplo para copiar una ISO:"
@@ -591,10 +807,33 @@ show_result() {
 }
 
 main() {
+    parse_args "$@"
+
     header
+
+    if (( ASSUME_YES )) && [[ -z "$TARGET_DEV" ]]; then
+        err "--yes requiere indicar --device."
+        exit 2
+    fi
+
+    if [[ ! -t 0 && -z "$TARGET_DEV" ]]; then
+        err "Entrada no interactiva detectada. Usa --device y --mode."
+        exit 2
+    fi
+
     check_dependencies
-    require_root_or_sudo
-    show_all_disks
+    normalize_mode
+
+    if (( DRY_RUN )); then
+        warn "Modo dry-run: no se escribirá en ningún dispositivo."
+    else
+        require_root_or_sudo
+    fi
+
+    if [[ -z "$TARGET_DEV" ]]; then
+        show_all_disks
+    fi
+
     select_device
     confirm_device
     unmount_partitions
@@ -604,4 +843,6 @@ main() {
     show_result
 }
 
-main "$@"
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    main "$@"
+fi
