@@ -54,6 +54,7 @@ load 'helpers/setup'
 @test "validate_target_device rechaza el disco raiz" {
     make_mock findmnt 'echo /dev/sda2'
     make_mock lsblk 'case "$*" in
+        *"-sno NAME"*) printf "sda2\nsda\n" ;;
         *PKNAME*) echo sda ;;
         *TYPE*) case "$*" in *"/dev/sda2"*) echo part ;; *) echo disk ;; esac ;;
         *) printf "{\"blockdevices\":[]}" ;;
@@ -67,6 +68,7 @@ load 'helpers/setup'
 @test "validate_target_device rechaza montajes criticos anidados" {
     make_mock findmnt 'echo /dev/sda2'
     make_mock lsblk 'case "$*" in
+        *"-sno NAME"*) printf "sda2\nsda\n" ;;
         *MOUNTPOINTS*) printf "{\"blockdevices\":[{\"name\":\"sdb\",\"path\":\"/dev/sdb\",\"type\":\"disk\",\"mountpoints\":[\"/home/usuario\",\"/\"]}]}" ;;
         *PKNAME*) echo sda ;;
         *TYPE*) case "$*" in *"/dev/sda2"*) echo part ;; *) echo disk ;; esac ;;
@@ -76,6 +78,32 @@ load 'helpers/setup'
     run validate_target_device /dev/sdb
     [ "$status" -eq 1 ]
     [[ "$output" == *"punto critico"* ]]
+}
+
+@test "validate_target_device detecta discos que forman parte de un RAID raiz" {
+    make_mock findmnt 'echo /dev/md0'
+    make_mock lsblk 'case "$*" in
+        *"-sno NAME"*) printf "md0\nsda1\nsdb1\n" ;;
+        *PKNAME*)
+            case "$*" in
+                *"/dev/sda1"*) echo sda ;;
+                *"/dev/sdb1"*) echo sdb ;;
+                *) echo "" ;;
+            esac
+            ;;
+        *TYPE*)
+            case "$*" in
+                *"/dev/md0"*) echo raid1 ;;
+                *"/dev/sda1"* | *"/dev/sdb1"*) echo part ;;
+                *) echo disk ;;
+            esac
+            ;;
+        *) echo "" ;;
+    esac'
+
+    run validate_target_device /dev/sda
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"participa en el sistema de archivos raiz"* ]]
 }
 
 @test "get_usb_devices detecta USB y removibles y descarta SATA" {

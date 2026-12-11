@@ -481,6 +481,19 @@ validate_target_device() {
             err "El dispositivo $dev contiene el sistema de archivos raiz (/). Abortando."
             exit 1
         fi
+
+        # Cubre RAID/LVM: cualquier dispositivo subyacente de la raíz.
+        local dep dep_disk dep_real
+        while IFS= read -r dep; do
+            dep="${dep#/dev/}"
+            [[ -z "$dep" ]] && continue
+            dep_disk="$(get_parent_disk "/dev/$dep")"
+            dep_real="$(readlink -f "$dep_disk" 2>/dev/null || printf '%s' "$dep_disk")"
+            if [[ -n "$dep_real" && "$dev_real" == "$dep_real" ]]; then
+                err "El dispositivo $dev participa en el sistema de archivos raiz (/). Abortando."
+                exit 1
+            fi
+        done < <(lsblk -sno NAME "$root_src" 2>/dev/null || true)
     fi
 
     local mountpoint critical critical_hit
