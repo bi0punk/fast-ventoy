@@ -293,15 +293,28 @@ download_ventoy() {
 
     info "Consultando última versión de Ventoy desde GitHub..."
 
+    local api_url="https://api.github.com/repos/ventoy/Ventoy/releases/latest"
     local api_json
+
     if command -v curl >/dev/null 2>&1; then
-        api_json="$(curl -fsSL https://api.github.com/repos/ventoy/Ventoy/releases/latest)"
+        if ! api_json="$(curl -fsSL "$api_url")"; then
+            err "No pude consultar la API de GitHub (¿sin conexión?)."
+            exit 1
+        fi
     else
-        api_json="$(wget -qO- https://api.github.com/repos/ventoy/Ventoy/releases/latest)"
+        if ! api_json="$(wget -qO- "$api_url")"; then
+            err "No pude consultar la API de GitHub (¿sin conexión?)."
+            exit 1
+        fi
+    fi
+
+    if ! jq -e . >/dev/null 2>&1 <<<"$api_json"; then
+        err "Respuesta inválida de la API de GitHub."
+        exit 1
     fi
 
     local url
-    url="$(echo "$api_json" | jq -r '.assets[] | select(.name | test("ventoy-[0-9]+-linux\\.tar\\.gz$")) | .browser_download_url' | head -n 1)"
+    url="$(jq -r '[.assets[]? | select(.name | test("^ventoy-[0-9.]+-linux\\.tar\\.gz$"))][0].browser_download_url // empty' <<<"$api_json")"
 
     if [[ -z "$url" ]]; then
         err "No pude obtener automáticamente el enlace de Ventoy."
