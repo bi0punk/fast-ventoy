@@ -11,6 +11,8 @@ y este proyecto sigue [Semantic Versioning](https://semver.org/lang/es/).
 
 - `unmount_partitions` falla cerrado si no puede determinar el estado de los
   montajes, en lugar de asumir que no hay particiones montadas.
+- Se desactiva el swap activo del USB antes de escribir.
+- Se rechazan discos con volúmenes LVM/RAID/cifrados activos.
 
 ## [2.0.0] - 2026-12-11
 

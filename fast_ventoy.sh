@@ -450,6 +450,19 @@ lsblk_mountpoints_json() {
     lsblk -J -o NAME,PATH,MOUNTPOINT "$dev" 2>/dev/null
 }
 
+get_swap_devices() {
+    local dev="$1"
+
+    lsblk -J -o NAME,PATH,FSTYPE "$dev" 2>/dev/null |
+        jq -r '
+            .blockdevices[]?
+            | ..
+            | objects
+            | select(.fstype == "swap")
+            | (.path // ("/dev/" + .name))
+        '
+}
+
 get_parent_disk() {
     local src="$1"
     local cur parent type i
@@ -505,6 +518,30 @@ validate_target_device() {
                 exit 1
             fi
         done < <(lsblk -sno NAME "$root_src" 2>/dev/null || true)
+    fi
+
+    local holder_json
+    if ! holder_json="$(lsblk -J -o NAME,TYPE "$dev" 2>/dev/null)"; then
+        err "No se pudo inspeccionar el estado de $dev."
+        exit 1
+    fi
+
+    if jq -e '
+        .. | objects
+        | select(
+            .type == "lvm"
+            or .type == "crypt"
+            or ((.type // "") | startswith("raid"))
+          )
+    ' >/dev/null 2>&1 <<<"$holder_json"; then
+        err "El dispositivo $dev tiene volúmenes LVM/RAID/cifrados activos. Abortando."
+        echo "Desactívalos (vgchange -an, cryptsetup luksClose, mdadm --stop) antes de continuar."
+        exit 1
+    fi
+
+    if lsblk -sno TYPE "$dev" 2>/dev/null | grep -qE '^(raid|lvm|crypt)$'; then
+        err "El dispositivo $dev participa en un volumen LVM/RAID/cifrado activo. Abortando."
+        exit 1
     fi
 
     local mountpoint critical critical_hit
@@ -661,10 +698,12 @@ confirm_device() {
 }
 
 unmount_partitions() {
-    info "Revisando particiones montadas..."
+    info "Revisando particiones montadas y swap activo..."
 
     local mounted_parts=()
+    local swap_parts=()
     local output=""
+    local swap_output=""
 
     if ! output="$(lsblk_mountpoints_json "$TARGET_DEV" | jq -r '
         .blockdevices[]?
@@ -677,32 +716,62 @@ unmount_partitions() {
         exit 1
     fi
 
+    if ! swap_output="$(get_swap_devices "$TARGET_DEV")"; then
+        err "No se pudo determinar si hay swap activo en $TARGET_DEV."
+        exit 1
+    fi
+
     if [[ -n "$output" ]]; then
         mapfile -t mounted_parts <<<"$output"
     fi
 
-    if [[ "${#mounted_parts[@]}" -eq 0 ]]; then
-        log "No hay particiones montadas."
+    if [[ -n "$swap_output" ]]; then
+        mapfile -t swap_parts <<<"$swap_output"
+    fi
+
+    if [[ "${#mounted_parts[@]}" -eq 0 && "${#swap_parts[@]}" -eq 0 ]]; then
+        log "No hay particiones montadas ni swap activo."
         return
     fi
 
     if ((DRY_RUN)); then
-        info "[dry-run] Se desmontarían: ${mounted_parts[*]}"
+        if [[ "${#swap_parts[@]}" -gt 0 ]]; then
+            info "[dry-run] Se desactivaría swap: ${swap_parts[*]}"
+        fi
+        if [[ "${#mounted_parts[@]}" -gt 0 ]]; then
+            info "[dry-run] Se desmontarían: ${mounted_parts[*]}"
+        fi
         return 0
     fi
 
-    warn "Hay particiones montadas. Se intentarán desmontar."
-    for part in "${mounted_parts[@]}"; do
-        echo "Desmontando $part ..."
-        if ! run_sudo umount "$part"; then
-            err "No se pudo desmontar $part"
-            echo "Cierra ventanas del explorador de archivos o terminales usando el USB."
-            exit 1
-        fi
-    done
+    if [[ "${#swap_parts[@]}" -gt 0 ]]; then
+        need_cmd swapoff
+        warn "Hay swap activo en el dispositivo. Se intentará desactivar."
+        for part in "${swap_parts[@]}"; do
+            [[ -z "$part" ]] && continue
+            echo "Desactivando swap $part ..."
+            if ! run_sudo swapoff "$part"; then
+                err "No se pudo desactivar swap en $part"
+                exit 1
+            fi
+        done
+    fi
+
+    if [[ "${#mounted_parts[@]}" -gt 0 ]]; then
+        warn "Hay particiones montadas. Se intentarán desmontar."
+        for part in "${mounted_parts[@]}"; do
+            [[ -z "$part" ]] && continue
+            echo "Desmontando $part ..."
+            if ! run_sudo umount "$part"; then
+                err "No se pudo desmontar $part"
+                echo "Cierra ventanas del explorador de archivos o terminales usando el USB."
+                exit 1
+            fi
+        done
+    fi
 
     sync
-    log "Particiones desmontadas."
+    log "Particiones desmontadas y swap desactivado."
 }
 
 download_ventoy() {

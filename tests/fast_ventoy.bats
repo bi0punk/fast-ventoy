@@ -54,6 +54,7 @@ load 'helpers/setup'
 @test "validate_target_device rechaza el disco raiz" {
     make_mock findmnt 'echo /dev/sda2'
     make_mock lsblk 'case "$*" in
+        *"NAME,TYPE"*) printf "{\"blockdevices\":[]}" ;;
         *"-sno NAME"*) printf "sda2\nsda\n" ;;
         *PKNAME*) echo sda ;;
         *TYPE*) case "$*" in *"/dev/sda2"*) echo part ;; *) echo disk ;; esac ;;
@@ -65,9 +66,25 @@ load 'helpers/setup'
     [[ "$output" == *"sistema de archivos raiz"* ]]
 }
 
+@test "validate_target_device rechaza holders LVM activos" {
+    make_mock findmnt 'echo /dev/sda2'
+    make_mock lsblk 'case "$*" in
+        *"NAME,TYPE"*) printf "{\"blockdevices\":[{\"name\":\"sdb\",\"type\":\"disk\",\"children\":[{\"name\":\"sdb1\",\"type\":\"lvm\"}]}]}" ;;
+        *"-sno NAME"*) printf "sda2\nsda\n" ;;
+        *PKNAME*) echo sda ;;
+        *TYPE*) case "$*" in *"/dev/sda2"*) echo part ;; *) echo disk ;; esac ;;
+        *) echo "" ;;
+    esac'
+
+    run validate_target_device /dev/sdb
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"LVM/RAID/cifrados activos"* ]]
+}
+
 @test "validate_target_device rechaza montajes criticos anidados" {
     make_mock findmnt 'echo /dev/sda2'
     make_mock lsblk 'case "$*" in
+        *"NAME,TYPE"*) printf "{\"blockdevices\":[]}" ;;
         *"-sno NAME"*) printf "sda2\nsda\n" ;;
         *MOUNTPOINTS*) printf "{\"blockdevices\":[{\"name\":\"sdb\",\"path\":\"/dev/sdb\",\"type\":\"disk\",\"mountpoints\":[\"/home/usuario\",\"/\"]}]}" ;;
         *PKNAME*) echo sda ;;
@@ -83,6 +100,7 @@ load 'helpers/setup'
 @test "validate_target_device detecta discos que forman parte de un RAID raiz" {
     make_mock findmnt 'echo /dev/md0'
     make_mock lsblk 'case "$*" in
+        *"NAME,TYPE"*) printf "{\"blockdevices\":[]}" ;;
         *"-sno NAME"*) printf "md0\nsda1\nsdb1\n" ;;
         *PKNAME*)
             case "$*" in
@@ -109,6 +127,7 @@ load 'helpers/setup'
 @test "validate_target_device soporta util-linux antiguo (MOUNTPOINT)" {
     make_mock findmnt 'echo /dev/sda2'
     make_mock lsblk 'case "$*" in
+        *"NAME,TYPE"*) printf "{\"blockdevices\":[]}" ;;
         *MOUNTPOINTS*) exit 1 ;;
         *MOUNTPOINT*) printf "{\"blockdevices\":[{\"name\":\"sdb\",\"path\":\"/dev/sdb\",\"type\":\"disk\",\"mountpoint\":\"/home/usuario\"}]}" ;;
         *"-sno NAME"*) echo "" ;;
@@ -304,6 +323,36 @@ JSON
     run unmount_partitions
     [ "$status" -eq 0 ]
     [[ "$output" == *"UMOUNT /dev/sdb1"* ]]
+}
+
+@test "unmount_partitions desactiva swap activo" {
+    export LSBLK_JSON="$BATS_TEST_TMPDIR/swap.json"
+    cat >"$LSBLK_JSON" <<'JSON'
+{
+  "blockdevices": [
+    {
+      "name": "sdb",
+      "path": "/dev/sdb",
+      "type": "disk",
+      "fstype": null,
+      "mountpoints": [],
+      "children": [
+        { "name": "sdb2", "path": "/dev/sdb2", "type": "part", "fstype": "swap", "mountpoints": [] }
+      ]
+    }
+  ]
+}
+JSON
+    make_mock lsblk 'cat "$LSBLK_JSON"'
+    make_mock swapoff 'echo "SWAPOFF $*"'
+    make_mock umount 'echo "UMOUNT $*"'
+    TARGET_DEV="/dev/sdb"
+    SUDO=""
+
+    run unmount_partitions
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"SWAPOFF /dev/sdb2"* ]]
+    [[ "$output" != *"UMOUNT"* ]]
 }
 
 @test "install.sh instala y desinstala en DESTDIR" {
