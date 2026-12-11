@@ -67,6 +67,7 @@ prepare_sudo() {
 }
 
 cmd_install() {
+    need_cmd install
     prepare_sudo
 
     run install -d "$BINDIR" "$MANDIR" "$BASHCOMPDIR" "$ZSHCOMPDIR"
@@ -80,6 +81,7 @@ cmd_install() {
 }
 
 cmd_uninstall() {
+    need_cmd rm
     prepare_sudo
 
     run rm -f \
@@ -92,9 +94,6 @@ cmd_uninstall() {
 }
 
 main() {
-    need_cmd install
-    need_cmd rm
-
     case "${1:-install}" in
         install)
             cmd_install

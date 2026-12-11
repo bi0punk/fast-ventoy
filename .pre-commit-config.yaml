@@ -17,4 +17,4 @@ repos:
     rev: v3.10.0-1
     hooks:
       - id: shfmt
-        args: ["-i", "4", "-ci", "-d"]
+        args: ["-i", "4", "-ci"]
