@@ -436,6 +436,31 @@ MOCK
     [[ "$output" == *"Opción inválida"* ]]
 }
 
+@test "confirm_device se omite con --yes y muestra el modo" {
+    make_mock lsblk 'echo fake'
+    TARGET_DEV="/dev/sdb"
+    VENTOY_MODE="-u"
+    ASSUME_YES=1
+
+    run confirm_device
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"omitida por --yes"* ]]
+    [[ "$output" == *"actualizar"* ]]
+}
+
+@test "confirm_device acepta la frase exacta" {
+    make_mock lsblk 'echo fake'
+    run bash -c "source '$PROJECT_ROOT/fast_ventoy.sh'; TARGET_DEV=/dev/sdb; VENTOY_MODE=-i; printf 'SI BORRAR /dev/sdb\n' | confirm_device"
+    [ "$status" -eq 0 ]
+}
+
+@test "confirm_device rechaza una frase incorrecta" {
+    make_mock lsblk 'echo fake'
+    run bash -c "source '$PROJECT_ROOT/fast_ventoy.sh'; TARGET_DEV=/dev/sdb; VENTOY_MODE=-i; printf 'no\n' | confirm_device"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Confirmación incorrecta"* ]]
+}
+
 @test "download_ventoy en dry-run comprueba sha256.txt" {
     export RELEASE_JSON="$BATS_TEST_TMPDIR/release.json"
     cat >"$RELEASE_JSON" <<'JSON'
