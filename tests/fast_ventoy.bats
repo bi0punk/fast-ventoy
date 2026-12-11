@@ -355,6 +355,14 @@ JSON
     [[ "$output" != *"UMOUNT"* ]]
 }
 
+@test "mode_description describe el modo de operacion" {
+    VENTOY_MODE="-u"
+    [ "$(mode_description)" = "actualizar Ventoy (conserva los datos)" ]
+
+    VENTOY_MODE="-I"
+    [[ "$(mode_description)" == *"forzar instalación limpia"* ]]
+}
+
 @test "install.sh instala y desinstala en DESTDIR" {
     local pkg="$BATS_TEST_TMPDIR/pkg"
 

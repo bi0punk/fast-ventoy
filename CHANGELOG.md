@@ -13,6 +13,8 @@ y este proyecto sigue [Semantic Versioning](https://semver.org/lang/es/).
   montajes, en lugar de asumir que no hay particiones montadas.
 - Se desactiva el swap activo del USB antes de escribir.
 - Se rechazan discos con volúmenes LVM/RAID/cifrados activos.
+- La confirmación final muestra el modo elegido y se solicita antes de descargar
+  y desmontar; el modo se elige antes de confirmar.
 
 ## [2.0.0] - 2026-12-11
 

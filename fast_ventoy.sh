@@ -401,6 +401,23 @@ normalize_mode() {
     esac
 }
 
+mode_description() {
+    case "${VENTOY_MODE:-}" in
+        -i)
+            printf 'instalar desde cero (borra el disco)\n'
+            ;;
+        -I)
+            printf 'forzar instalación limpia (borra el disco)\n'
+            ;;
+        -u)
+            printf 'actualizar Ventoy (conserva los datos)\n'
+            ;;
+        *)
+            printf 'sin definir\n'
+            ;;
+    esac
+}
+
 show_all_disks() {
     echo -e "${BOLD}Discos detectados:${RESET}"
     echo
@@ -670,12 +687,12 @@ confirm_device() {
     local confirmation
 
     if ((DRY_RUN)); then
-        info "[dry-run] Confirmación destructiva omitida."
+        info "[dry-run] Confirmación destructiva omitida (modo: $(mode_description))."
         return 0
     fi
 
     if ((ASSUME_YES)); then
-        warn "Confirmación destructiva omitida por --yes sobre $TARGET_DEV."
+        warn "Confirmación destructiva omitida por --yes sobre $TARGET_DEV (modo: $(mode_description))."
         return 0
     fi
 
@@ -685,6 +702,8 @@ confirm_device() {
     echo "  $TARGET_DEV"
     echo
     lsblk -dnpo NAME,SIZE,MODEL,SERIAL,TRAN,RM "$TARGET_DEV"
+    echo
+    echo "Modo: $(mode_description)"
     echo
     echo "Para confirmar, escribe exactamente:"
     echo -e "  ${BOLD}SI BORRAR $TARGET_DEV${RESET}"
@@ -1025,10 +1044,10 @@ main() {
     fi
 
     select_device
-    confirm_device
     select_mode
-    unmount_partitions
+    confirm_device
     download_ventoy
+    unmount_partitions
     install_ventoy
     show_result
 }
