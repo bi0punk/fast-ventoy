@@ -1,0 +1,11 @@
+{
+  "blockdevices": [
+    {
+      "name": "sdb",
+      "path": "/dev/sdb",
+      "type": "disk",
+      "tran": "usb",
+      "rm": true
+    }
+  ]
+}

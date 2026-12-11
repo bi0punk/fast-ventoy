@@ -1,0 +1,120 @@
+#!/usr/bin/env bats
+
+load 'helpers/setup'
+
+@test "read_timed asigna el valor introducido" {
+    run bash -c "source '$PROJECT_ROOT/fast_ventoy.sh'; read_timed 'P: ' value 2 <<< 'hola'; echo \"\$value\""
+    [ "$status" -eq 0 ]
+    [ "$output" = "hola" ]
+}
+
+@test "verify_sha256 acepta un hash correcto" {
+    local file="$BATS_TEST_TMPDIR/ventoy-1.0-test-linux.tar.gz"
+    printf 'contenido de prueba' >"$file"
+    local hash
+    hash="$(sha256sum "$file" | awk '{ print $1 }')"
+    printf '%s  %s\n' "$hash" "$(basename "$file")" >"$BATS_TEST_TMPDIR/sha256.txt"
+
+    run verify_sha256 "$file" "$BATS_TEST_TMPDIR/sha256.txt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"verificado"* ]]
+}
+
+@test "verify_sha256 rechaza un hash que no coincide" {
+    local file="$BATS_TEST_TMPDIR/ventoy-1.0-test-linux.tar.gz"
+    printf 'contenido de prueba' >"$file"
+    printf 'deadbeef  %s\n' "$(basename "$file")" >"$BATS_TEST_TMPDIR/sha256.txt"
+
+    run verify_sha256 "$file" "$BATS_TEST_TMPDIR/sha256.txt"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"no coincide"* ]]
+}
+
+@test "verify_sha256 falla si falta el hash del archivo" {
+    local file="$BATS_TEST_TMPDIR/ventoy-1.0-test-linux.tar.gz"
+    printf 'contenido de prueba' >"$file"
+    printf 'deadbeef  otro-archivo.tar.gz\n' >"$BATS_TEST_TMPDIR/sha256.txt"
+
+    run verify_sha256 "$file" "$BATS_TEST_TMPDIR/sha256.txt"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"no contiene un hash"* ]]
+}
+
+@test "get_usb_devices detecta USB y removibles y descarta SATA" {
+    export LSBLK_JSON="$FIXTURES/lsblk_mixed.json"
+    make_mock lsblk 'cat "$LSBLK_JSON"'
+
+    run get_usb_devices
+    [ "$status" -eq 0 ]
+    [ "$output" = $'/dev/sdb\n/dev/sdc' ]
+}
+
+@test "is_removable_device es verdadero para un USB" {
+    export LSBLK_JSON="$FIXTURES/lsblk_removable.json"
+    make_mock lsblk 'cat "$LSBLK_JSON"'
+
+    run is_removable_device /dev/sdb
+    [ "$status" -eq 0 ]
+}
+
+@test "is_removable_device es falso para un disco interno" {
+    export LSBLK_JSON="$FIXTURES/lsblk_internal.json"
+    make_mock lsblk 'cat "$LSBLK_JSON"'
+
+    run is_removable_device /dev/sda
+    [ "$status" -ne 0 ]
+}
+
+@test "get_parent_disk resuelve una particion a su disco" {
+    make_mock lsblk 'echo sda'
+
+    run get_parent_disk /dev/sda1
+    [ "$status" -eq 0 ]
+    [ "$output" = "/dev/sda" ]
+}
+
+@test "normalize_mode traduce install, force y update" {
+    REQUESTED_MODE=install
+    normalize_mode
+    [ "$VENTOY_MODE" = "-i" ]
+
+    REQUESTED_MODE=force
+    normalize_mode
+    [ "$VENTOY_MODE" = "-I" ]
+
+    REQUESTED_MODE=update
+    normalize_mode
+    [ "$VENTOY_MODE" = "-u" ]
+}
+
+@test "normalize_mode rechaza un modo invalido" {
+    REQUESTED_MODE="destruir"
+    run normalize_mode
+    [ "$status" -eq 2 ]
+}
+
+@test "--version imprime la version" {
+    run bash "$PROJECT_ROOT/fast_ventoy.sh" --version
+    [ "$status" -eq 0 ]
+    [[ "$output" =~ fast_ventoy\.sh\ [0-9]+\.[0-9]+\.[0-9]+ ]]
+}
+
+@test "--help describe las opciones principales" {
+    run bash "$PROJECT_ROOT/fast_ventoy.sh" --help
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"--device"* ]]
+    [[ "$output" == *"--dry-run"* ]]
+    [[ "$output" == *"--mode"* ]]
+}
+
+@test "--yes sin --device es rechazado" {
+    run bash "$PROJECT_ROOT/fast_ventoy.sh" --yes --mode install
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"--yes requiere indicar --device"* ]]
+}
+
+@test "entrada no interactiva sin --device es rechazada" {
+    run bash -c "echo | bash '$PROJECT_ROOT/fast_ventoy.sh'"
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"Entrada no interactiva"* ]]
+}

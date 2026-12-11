@@ -1,0 +1,11 @@
+{
+  "blockdevices": [
+    {
+      "name": "sda",
+      "path": "/dev/sda",
+      "type": "disk",
+      "tran": "sata",
+      "rm": false
+    }
+  ]
+}
