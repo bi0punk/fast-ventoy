@@ -147,6 +147,16 @@ Modo no interactivo:
 | `-V, --version` | Muestra la versión. |
 | `-h, --help` | Muestra la ayuda. |
 
+### Variables de entorno
+
+| Variable | Por defecto | Descripción |
+|---|---|---|
+| `PROMPT_TIMEOUT` | `120` | Segundos de espera máxima en cada prompt. |
+| `NO_COLOR` | — | Si está definida, desactiva los colores ANSI. |
+
+En automatización sin TTY, `sudo` debe poder ejecutarse sin contraseña (NOPASSWD) o
+el script debe lanzarse como root.
+
 ## Flujo interactivo
 
 1. Lista todos los discos y detecta automáticamente USBs/removibles:
