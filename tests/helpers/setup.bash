@@ -11,6 +11,8 @@ setup() {
     # Cargar funciones sin ejecutar main (guarda BASH_SOURCE == $0).
     # shellcheck source=../fast_ventoy.sh
     source "$PROJECT_ROOT/fast_ventoy.sh"
+    # El script activa errexit; Bats necesita gestionar los fallos por sí mismo.
+    set +e
 }
 
 make_mock() {

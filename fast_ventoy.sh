@@ -133,6 +133,13 @@ check_dependencies() {
     need_cmd tar
     need_cmd sha256sum
     need_cmd jq
+    need_cmd mktemp
+    need_cmd find
+    need_cmd sort
+    need_cmd basename
+    need_cmd sync
+    need_cmd umount
+    need_cmd chmod
 
     if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
         err "Necesitas curl o wget instalado."
@@ -439,14 +446,14 @@ get_parent_disk() {
     cur="$(readlink -f "$src" 2>/dev/null || printf '%s' "$src")"
 
     for i in 1 2 3 4 5; do
-        type="$(lsblk -dno TYPE "$cur" 2>/dev/null | head -n 1 | tr -d '[:space:]')"
+        type="$(lsblk -dno TYPE "$cur" 2>/dev/null | sed -n '1s/[[:space:]]//gp')"
 
         if [[ -z "$type" || "$type" == "disk" ]]; then
             printf '%s\n' "$cur"
             return 0
         fi
 
-        parent="$(lsblk -no PKNAME "$cur" 2>/dev/null | head -n 1 | tr -d '[:space:]')"
+        parent="$(lsblk -no PKNAME "$cur" 2>/dev/null | sed -n '1s/[[:space:]]//gp')"
 
         if [[ -z "$parent" ]]; then
             printf '%s\n' "$cur"
@@ -524,7 +531,7 @@ verify_target_device() {
     fi
 
     local dev_type
-    dev_type="$(lsblk -dno TYPE "$TARGET_DEV" | head -n 1 | tr -d '[:space:]')"
+    dev_type="$(lsblk -dno TYPE "$TARGET_DEV" 2>/dev/null | sed -n '1s/[[:space:]]//gp')"
 
     if [[ "$dev_type" != "disk" ]]; then
         err "Debes seleccionar el disco completo, no una partición."
@@ -685,15 +692,20 @@ download_ventoy() {
     info "Consultando ${version_label} de Ventoy desde GitHub..."
 
     local api_json
+    local fetch_error="No pude consultar la API de GitHub (¿sin conexión?)."
+
+    if [[ -n "$REQUESTED_VENTOY_VERSION" ]]; then
+        fetch_error="No se encontró la versión ${REQUESTED_VENTOY_VERSION} de Ventoy."
+    fi
 
     if command -v curl >/dev/null 2>&1; then
         if ! api_json="$(curl -fsSL "$api_url")"; then
-            err "No pude consultar la API de GitHub (¿sin conexión?)."
+            err "$fetch_error"
             exit 1
         fi
     else
         if ! api_json="$(wget -qO- "$api_url")"; then
-            err "No pude consultar la API de GitHub (¿sin conexión?)."
+            err "$fetch_error"
             exit 1
         fi
     fi
@@ -727,7 +739,10 @@ download_ventoy() {
     file="${WORKDIR}/$(basename "$url")"
 
     info "Descargando: $file"
-    download_file "$url" "$file"
+    if ! download_file "$url" "$file"; then
+        err "Falló la descarga de Ventoy."
+        exit 1
+    fi
 
     log "Descarga completada."
 
@@ -756,7 +771,7 @@ download_ventoy() {
     info "Extrayendo Ventoy..."
     tar --no-same-owner -xzf "$file" -C "$WORKDIR"
 
-    VENTOY_DIR="$(find "$WORKDIR" -maxdepth 1 -type d -name 'ventoy-*' | head -n 1)"
+    VENTOY_DIR="$(find "$WORKDIR" -maxdepth 1 -type d -name 'ventoy-*' -print -quit)"
 
     if [[ -z "$VENTOY_DIR" || ! -f "$VENTOY_DIR/Ventoy2Disk.sh" ]]; then
         err "No se encontró Ventoy2Disk.sh después de extraer."
