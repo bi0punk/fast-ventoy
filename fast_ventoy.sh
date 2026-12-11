@@ -439,6 +439,17 @@ is_removable_device() {
         ' >/dev/null 2>&1
 }
 
+lsblk_mountpoints_json() {
+    local dev="$1"
+
+    if lsblk -J -o NAME,PATH,MOUNTPOINTS "$dev" 2>/dev/null; then
+        return 0
+    fi
+
+    # util-linux antiguo solo soporta el campo singular MOUNTPOINT.
+    lsblk -J -o NAME,PATH,MOUNTPOINT "$dev" 2>/dev/null
+}
+
 get_parent_disk() {
     local src="$1"
     local cur parent type i
@@ -514,12 +525,12 @@ validate_target_device() {
             exit 1
         fi
     done < <(
-        lsblk -J -o NAME,PATH,MOUNTPOINTS "$dev" 2>/dev/null |
+        lsblk_mountpoints_json "$dev" |
             jq -r '
                 .blockdevices[]?
                 | ..
                 | objects
-                | .mountpoints[]?
+                | ((.mountpoints[]?) // (.mountpoint?))
                 | select(. != null and . != "")
             ' 2>/dev/null || true
     )
@@ -654,12 +665,12 @@ unmount_partitions() {
 
     local mounted_parts=()
     mapfile -t mounted_parts < <(
-        lsblk -J -o NAME,PATH,MOUNTPOINTS "$TARGET_DEV" 2>/dev/null |
+        lsblk_mountpoints_json "$TARGET_DEV" |
             jq -r '
                 .blockdevices[]?
                 | ..
                 | objects
-                | select([.mountpoints[]? | select(. != null and . != "")] | length > 0)
+                | select([((.mountpoints[]?) // (.mountpoint?)) | select(. != null and . != "")] | length > 0)
                 | (.path // ("/dev/" + .name))
             '
     )

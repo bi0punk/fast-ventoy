@@ -22,6 +22,7 @@ y este proyecto sigue [Semantic Versioning](https://semver.org/lang/es/).
 - El archivo de `--log` se guarda sin códigos ANSI y se valida su ruta.
 - La detección del disco raíz resuelve cadenas LVM/RAID y notación de subvolúmenes.
 - Los puntos de montaje múltiples (por ejemplo Btrfs) se evalúan uno a uno.
+- Compatibilidad con util-linux antiguo que solo expone `MOUNTPOINT`.
 
 ### Añadido
 

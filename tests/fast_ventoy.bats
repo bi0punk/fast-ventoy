@@ -106,6 +106,22 @@ load 'helpers/setup'
     [[ "$output" == *"participa en el sistema de archivos raiz"* ]]
 }
 
+@test "validate_target_device soporta util-linux antiguo (MOUNTPOINT)" {
+    make_mock findmnt 'echo /dev/sda2'
+    make_mock lsblk 'case "$*" in
+        *MOUNTPOINTS*) exit 1 ;;
+        *MOUNTPOINT*) printf "{\"blockdevices\":[{\"name\":\"sdb\",\"path\":\"/dev/sdb\",\"type\":\"disk\",\"mountpoint\":\"/home/usuario\"}]}" ;;
+        *"-sno NAME"*) echo "" ;;
+        *PKNAME*) echo sda ;;
+        *TYPE*) case "$*" in *"/dev/sda2"*) echo part ;; *) echo disk ;; esac ;;
+        *) echo "" ;;
+    esac'
+
+    run validate_target_device /dev/sdb
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"punto critico"* ]]
+}
+
 @test "get_usb_devices detecta USB y removibles y descarta SATA" {
     export LSBLK_JSON="$FIXTURES/lsblk_mixed.json"
     make_mock lsblk 'cat "$LSBLK_JSON"'
