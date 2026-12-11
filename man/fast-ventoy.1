@@ -1,4 +1,4 @@
-.TH FAST-VENTOY 1 "2026-12-11" "fast-ventoy 2.0.0" "Manual de usuario"
+.TH FAST-VENTOY 1 "2026-12-11" "fast-ventoy 2.1.0" "Manual de usuario"
 .SH NOMBRE
 fast-ventoy \- crear un USB booteable con Ventoy en Linux
 .SH SINOPSIS
@@ -11,7 +11,8 @@ verifica su integridad con SHA256 e instala o actualiza Ventoy en el dispositivo
 seleccionado.
 .PP
 Antes de escribir, el script valida que el destino no sea el disco del sistema,
-no tenga montajes críticos y parezca un dispositivo removible.
+no tenga montajes críticos, no participe en LVM/RAID/cifrado activo y parezca un
+dispositivo removible. También desactiva swap y desmonta las particiones.
 .SH OPCIONES
 .TP
 .BR \-d ", " \-\-device " " \fIDEV\fR
@@ -30,16 +31,19 @@ Instala una versión concreta de Ventoy, por ejemplo \fI1.1.19\fR.
 Permite discos no marcados como removibles.
 .TP
 .B \-\-insecure
-Permite continuar si no se puede descargar \fIsha256.txt\fR.
+Permite continuar solo si no se puede descargar \fIsha256.txt\fR. Un hash que no
+coincide siempre aborta.
 .TP
 .BR \-n ", " \-\-dry\-run
-Muestra las acciones sin escribir en el dispositivo.
+Muestra las acciones sin escribir en el dispositivo, incluida la disponibilidad de
+\fIsha256.txt\fR.
 .TP
 .BR \-q ", " \-\-quiet
-Reduce la salida informativa.
+Reduce la salida informativa; las advertencias y errores siguen visibles.
 .TP
 .BR \-\-log " " \fIFILE\fR
-Guarda la salida en un archivo de log.
+Guarda la salida en un archivo de log (permisos 600), incluida la de
+\fIVentoy2Disk.sh\fR.
 .TP
 .BR \-V ", " \-\-version
 Muestra la versión.
@@ -74,8 +78,22 @@ fast-ventoy \-\-dry\-run \-\-device /dev/sdb \-\-mode force
 .SH SEGURIDAD
 La instalación de Ventoy puede borrar todo el contenido del dispositivo.
 El script exige confirmación explícita salvo que se use \fB\-\-yes\fR.
-La verificación SHA256 es fail-closed: si no se puede verificar, aborta salvo
-que se use \fB\-\-insecure\fR.
+La verificación SHA256 es fail-closed: un hash incorrecto aborta siempre.
+\fB\-\-insecure\fR solo omite la comprobación si no se puede descargar
+\fIsha256.txt\fR.
+.SH ENTORNO
+.TP
+.B PROMPT_TIMEOUT
+Segundos de espera máxima en cada prompt (por defecto 120).
+.TP
+.B NO_COLOR
+Si está definida (aunque sea vacía), desactiva los colores ANSI.
+.TP
+.B GITHUB_TOKEN
+Token opcional para la API de GitHub.
+.TP
+.B GH_TOKEN
+Alternativa a \fBGITHUB_TOKEN\fR.
 .SH ARCHIVOS
 .TP
 .I /usr/local/bin/fast-ventoy

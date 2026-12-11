@@ -19,6 +19,8 @@ segura.
 - [Opciones de CLI](#opciones-de-cli)
 - [Flujo interactivo](#flujo-interactivo)
 - [Seguridad](#seguridad)
+- [Limitaciones](#limitaciones)
+- [Solución de problemas](#solución-de-problemas)
 - [Tests y CI](#tests-y-ci)
 - [Estructura del repositorio](#estructura-del-repositorio)
 - [Roadmap](#roadmap)
@@ -32,18 +34,23 @@ segura.
 - **Protecciones de seguridad** antes de escribir:
   - rechaza el disco que contiene la raíz `/`;
   - rechaza discos con montajes críticos (`/`, `/boot`, `/home`, `/usr`, …);
+  - rechaza discos con volúmenes LVM/RAID/cifrados activos;
+  - desactiva swap y desmonta particiones antes de escribir;
   - exige que el dispositivo sea USB/removible salvo `--allow-internal`;
-  - confirmación explícita escribiendo `SI BORRAR /dev/sdX`.
+  - comprueba que no sea de solo lectura y avisa si es demasiado pequeño;
+  - confirmación explícita escribiendo `SI BORRAR /dev/sdX`, mostrando el modo.
 - **Descarga verificada**: obtiene el release desde la API de GitHub y valida el
   tarball contra `sha256.txt` del release (fail-closed).
 - **HTTPS endurecido**: `--proto '=https'`, TLS 1.2+, reintentos y timeouts.
 - **Tres modos**: instalar (`-i`), forzar instalación limpia (`-I`) y actualizar (`-u`).
 - **Modo no interactivo** con `--device`, `--mode` y `--yes`, ideal para automatización.
-- **`--dry-run`** para simular todo el flujo sin escribir en el disco.
-- **CLI completa**: `--help`, `--version`, `--log`, `--quiet`.
+- **`--dry-run`** para simular el flujo (incluida la disponibilidad de `sha256.txt`).
+- **CLI completa**: `--help`, `--version`, `--log`, `--quiet`, `--opcion=valor`.
+- **`--log` completo**: incluye la salida de `Ventoy2Disk.sh`; `--quiet` solo silencia
+  información, no advertencias ni errores.
 - **Manejo de señales** (`SIGINT`/`SIGTERM`) sin borrar el directorio temporal durante
   una escritura en curso.
-- Colores ANSI solo en TTY y respeto de `NO_COLOR`.
+- Colores ANSI solo en TTY, respetando `NO_COLOR` y `TERM=dumb`.
 
 ## Arquitectura
 
@@ -56,14 +63,12 @@ flowchart TD
   DEV -- sí --> VERIFY[verify_target_device]
   DEV -- no --> SHOW[show_all_disks + select_device]
   SHOW --> VERIFY
-  VERIFY --> SAFE[validate_target_device<br/>raíz / montajes críticos / removible]
-  SAFE --> CONF[confirm_device<br/>SI BORRAR /dev/sdX]
-  CONF --> UMOUNT[unmount_partitions]
-  UMOUNT --> SELMODE[select_mode si falta --mode]
-  SELMODE --> DL[download_ventoy<br/>GitHub API + jq]
-  DL --> SHA[verify_sha256 con sha256.txt]
-  SHA --> EXTRA[extraer tarball]
-  EXTRA --> INSTALL[Ventoy2Disk.sh -i / -I / -u]
+  VERIFY --> SAFE[validate_target_device<br/>raíz / montajes / holders LVM-RAID-crypt / removible]
+  SAFE --> SELMODE[select_mode si falta --mode]
+  SELMODE --> CONF[confirm_device<br/>SI BORRAR /dev/sdX + modo]
+  CONF --> DL[download_ventoy<br/>GitHub API + sha256.txt]
+  DL --> UMOUNT[unmount_partitions<br/>swapoff + umount]
+  UMOUNT --> INSTALL[Ventoy2Disk.sh -i / -I / -u]
   INSTALL --> RESULT[show_result + verificación de labels]
 ```
 
@@ -72,14 +77,15 @@ flowchart TD
 - Linux (probado en Debian/Ubuntu/Kali y derivados)
 - Bash >= 4.0
 - `sudo` (o ejecutar como root)
-- Dependencias del sistema:
-  `lsblk`, `findmnt`, `readlink`, `awk`, `grep`, `sed`, `tar`, `sha256sum`, `jq`
+- Dependencias del sistema (util-linux + coreutils):
+  `lsblk`, `findmnt`, `blockdev`, `umount`, `swapoff`, `readlink`, `awk`, `grep`,
+  `sed`, `tar`, `sha256sum`, `jq`
 - `curl` **o** `wget`
 
 Instalación de dependencias en Debian/Ubuntu:
 
 ```bash
-sudo apt update && sudo apt install -y curl wget tar jq util-linux
+sudo apt update && sudo apt install -y curl wget tar jq util-linux coreutils
 ```
 
 ## Instalación
@@ -127,6 +133,9 @@ Modo no interactivo:
 # Simular sin escribir nada
 ./fast_ventoy.sh --dry-run --device /dev/sdb --mode force
 
+# Formato --opcion=valor
+./fast_ventoy.sh --device=/dev/sdb --mode=update --yes
+
 # Instalar una versión concreta
 ./fast_ventoy.sh --device /dev/sdb --mode install --ventoy-version 1.1.19
 ```
@@ -152,10 +161,13 @@ Modo no interactivo:
 | Variable | Por defecto | Descripción |
 |---|---|---|
 | `PROMPT_TIMEOUT` | `120` | Segundos de espera máxima en cada prompt. |
-| `NO_COLOR` | — | Si está definida, desactiva los colores ANSI. |
+| `NO_COLOR` | — | Si está definida (aunque sea vacía), desactiva los colores ANSI. |
+| `GITHUB_TOKEN` | — | Token opcional para la API de GitHub (evita límites de tasa). |
+| `GH_TOKEN` | — | Alternativa a `GITHUB_TOKEN`. |
 
 En automatización sin TTY, `sudo` debe poder ejecutarse sin contraseña (NOPASSWD) o
-el script debe lanzarse como root.
+el script debe lanzarse como root. `--yes` también responde automáticamente la
+confirmación interna de `Ventoy2Disk.sh`.
 
 ## Flujo interactivo
 
@@ -169,14 +181,16 @@ el script debe lanzarse como root.
    ```
 
 2. Selecciona un dispositivo (o escribe la ruta manualmente).
-3. Se validan las protecciones de seguridad (raíz, montajes críticos, removibilidad).
-4. Confirma escribiendo exactamente `SI BORRAR /dev/sdb`.
-5. Elige el modo de instalación:
+3. Se validan las protecciones de seguridad (raíz, montajes, holders LVM/RAID/crypt,
+   solo lectura y tamaño).
+4. Elige el modo de instalación:
    - `[1]` Instalar Ventoy desde cero (borra el USB).
    - `[2]` Forzar instalación limpia (borra el USB).
    - `[3]` Actualizar Ventoy si ya existe.
-6. Descarga Ventoy, verifica SHA256, lo extrae y ejecuta `Ventoy2Disk.sh`.
-7. Muestra el estado final y verifica que aparezcan las particiones de Ventoy.
+5. Confirma escribiendo exactamente `SI BORRAR /dev/sdb` (se muestra el modo elegido).
+6. Descarga Ventoy, verifica SHA256 y lo extrae.
+7. Desactiva swap, desmonta las particiones y ejecuta `Ventoy2Disk.sh`.
+8. Muestra el estado final y verifica que aparezcan las particiones de Ventoy.
 
 ### Timeout y señales
 
@@ -189,22 +203,54 @@ el script debe lanzarse como root.
 ## Seguridad
 
 - **Protección contra el disco del sistema:** se compara el destino con el disco que
-  contiene `/` y se rechazan montajes críticos.
+  contiene `/` (incluyendo LVM/RAID/subvolúmenes) y se rechazan montajes críticos.
+- **Volúmenes activos:** se rechazan discos con LVM/RAID/cifrado activo.
+- **Swap y montajes:** se desactiva el swap y se desmontan las particiones antes de escribir.
+- **Solo lectura y tamaño:** se detecta un USB bloqueado y se avisa si es muy pequeño.
 - **Confirmación destructiva:** se exige escribir el texto exacto `SI BORRAR /dev/sdX`.
-- **Checksum fail-closed:** si no se puede descargar `sha256.txt` o el hash no coincide,
-  se aborta salvo `--insecure`.
+- **Checksum fail-closed:** si el hash no coincide, se aborta siempre. `--insecure` solo
+  permite continuar cuando **no se puede descargar** `sha256.txt`, nunca ante un hash
+  incorrecto.
 - **Descarga por HTTPS** con TLS 1.2+, reintentos y timeouts.
 - **Directorio temporal** creado con `mktemp -d` y eliminado en el trap `EXIT`.
+- **Log privado:** `--log` se crea con permisos `600` e incluye la salida de
+  `Ventoy2Disk.sh`.
 - **Validación de `sudo`** y renovación de credenciales antes de escribir.
+
+## Limitaciones
+
+- La detección del disco raíz cubre ext4/Btrfs/XFS, LVM, LUKS y MD RAID. **ZFS** y
+  configuraciones exóticas requieren revisión manual.
+- Algunos adaptadores USB-SATA se anuncian como `sata` y no como removibles; en ese
+  caso hay que usar `--allow-internal` con cuidado.
+- La API de GitHub sin token tiene límite de peticiones; usa `GITHUB_TOKEN` si haces
+  ejecuciones frecuentes.
+- Ventoy no publica firmas GPG; la integridad se basa en HTTPS + SHA256 del release.
+
+## Solución de problemas
+
+**No aparece mi USB**
+Comprueba `lsblk` y escribe la ruta manualmente (`/dev/sdb`). Si el adaptador se anuncia
+como `sata`, usa `--allow-internal`.
+
+**`sha256.txt` no disponible**
+El release podría no incluirlo. No continúes salvo que confíes en el origen; `--insecure`
+omite esa comprobación, pero nunca acepta un hash incorrecto.
+
+**`sudo` falla en automatización**
+Configura NOPASSWD para el usuario o ejecuta el script como root.
+
+**Ventoy falla con `-u`**
+El USB no tiene Ventoy instalado. Usa `--mode install` o `--mode force`.
 
 ## Tests y CI
 
 ```bash
 # ShellCheck
-shellcheck -x -S warning fast_ventoy.sh tests/helpers/setup.bash
+shellcheck -x -S warning fast_ventoy.sh install.sh tests/helpers/setup.bash completions/fast-ventoy.bash
 
 # Formato
-shfmt -d -i 4 -ci fast_ventoy.sh
+shfmt -d -i 4 -ci fast_ventoy.sh install.sh completions/fast-ventoy.bash tests/helpers/setup.bash
 
 # Tests
 bats tests/
@@ -247,12 +293,16 @@ fast-ventoy/
 │   ├── workflows/ci.yml        # CI
 │   ├── workflows/release.yml   # Release por tag
 │   ├── ISSUE_TEMPLATE/
-│   └── PULL_REQUEST_TEMPLATE.md
+│   ├── PULL_REQUEST_TEMPLATE.md
+│   └── dependabot.yml
 ├── Makefile                    # make check / format / install
 ├── .editorconfig
 ├── .pre-commit-config.yaml
+├── .env.example
+├── .gitignore
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
+├── CODE_OF_CONDUCT.md
 ├── SECURITY.md
 ├── LICENSE
 └── README.md

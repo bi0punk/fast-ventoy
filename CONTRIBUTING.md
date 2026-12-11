@@ -64,3 +64,13 @@ chore: limpia archivos
 - [ ] Se añaden o actualizan tests si cambia la lógica.
 - [ ] Se actualiza `CHANGELOG.md` si el cambio es relevante.
 - [ ] No se incluyen rutas o datos personales.
+- [ ] Se respeta el [Código de conducta](CODE_OF_CONDUCT.md).
+
+## Release
+
+Los cambios se integran en `dev`. Cuando el trabajo está completo y la CI está verde:
+
+1. Se hace merge de `dev` a `main`.
+2. Se actualiza `VERSION` en `fast_ventoy.sh` y el `CHANGELOG.md`.
+3. Se crea y empuja un tag `vX.Y.Z`; el workflow de release valida versión y tests,
+   y publica el tarball con su SHA256.
