@@ -28,6 +28,7 @@ y este proyecto sigue [Semantic Versioning](https://semver.org/lang/es/).
 - Soporte de `--opcion=valor` (por ejemplo `--device=/dev/sdb`).
 - Detección de Ventoy ya instalado para recomendar `update` o `install`.
 - Comprobación de dispositivo de solo lectura y aviso de tamaño insuficiente.
+- Los menús de dispositivo y modo reintentan ante una opción inválida.
 
 ## [2.0.0] - 2026-12-11
 

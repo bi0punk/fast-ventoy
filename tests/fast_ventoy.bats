@@ -429,6 +429,13 @@ MOCK
     [[ "$(mode_description)" == *"forzar instalación limpia"* ]]
 }
 
+@test "select_mode reintenta tras una opcion invalida" {
+    make_mock lsblk 'echo ""'
+    run bash -c "source '$PROJECT_ROOT/fast_ventoy.sh'; TARGET_DEV=/dev/sdb; printf 'x\nq\n' | select_mode"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Opción inválida"* ]]
+}
+
 @test "has_ventoy_installed detecta las particiones de Ventoy" {
     make_mock lsblk 'printf "VTOYEFI\nVentoy\n"'
     TARGET_DEV="/dev/sdb"

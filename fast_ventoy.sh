@@ -741,38 +741,44 @@ select_device() {
         echo "Puedes escribir manualmente el dispositivo, por ejemplo: /dev/sdb"
         read_timed "Dispositivo destino: " TARGET_DEV
     else
-        for i in "${!devices[@]}"; do
-            dev="${devices[$i]}"
-            echo "[$((i + 1))] $(lsblk -dnpo NAME,SIZE,MODEL,SERIAL,TRAN,RM "$dev" | sed -E 's/[[:space:]]+/ /g')"
+        while true; do
+            for i in "${!devices[@]}"; do
+                dev="${devices[$i]}"
+                echo "[$((i + 1))] $(lsblk -dnpo NAME,SIZE,MODEL,SERIAL,TRAN,RM "$dev" | sed -E 's/[[:space:]]+/ /g')"
+            done
+
+            echo
+            echo "[m] Escribir manualmente otro dispositivo"
+            echo "[q] Salir"
+            echo
+            read_timed "Selecciona una opción: " opt
+
+            case "$opt" in
+                q | Q)
+                    exit 0
+                    ;;
+                m | M)
+                    read_timed "Dispositivo destino, ejemplo /dev/sdb: " TARGET_DEV
+                    break
+                    ;;
+                *)
+                    if ! [[ "$opt" =~ ^[0-9]+$ ]]; then
+                        warn "Opción inválida."
+                        echo
+                        continue
+                    fi
+
+                    if ((opt < 1 || opt > ${#devices[@]})); then
+                        warn "Número fuera de rango."
+                        echo
+                        continue
+                    fi
+
+                    TARGET_DEV="${devices[$((opt - 1))]}"
+                    break
+                    ;;
+            esac
         done
-
-        echo
-        echo "[m] Escribir manualmente otro dispositivo"
-        echo "[q] Salir"
-        echo
-        read_timed "Selecciona una opción: " opt
-
-        case "$opt" in
-            q | Q)
-                exit 0
-                ;;
-            m | M)
-                read_timed "Dispositivo destino, ejemplo /dev/sdb: " TARGET_DEV
-                ;;
-            *)
-                if ! [[ "$opt" =~ ^[0-9]+$ ]]; then
-                    err "Opción inválida."
-                    exit 1
-                fi
-
-                if ((opt < 1 || opt > ${#devices[@]})); then
-                    err "Número fuera de rango."
-                    exit 1
-                fi
-
-                TARGET_DEV="${devices[$((opt - 1))]}"
-                ;;
-        esac
     fi
 
     verify_target_device
@@ -1016,32 +1022,37 @@ select_mode() {
     else
         info "No se detectó Ventoy en $TARGET_DEV; se recomienda instalar ([1])."
     fi
-    echo
-    echo "[1] Instalar Ventoy desde cero BORRANDO el USB"
-    echo "[2] Forzar instalación limpia BORRANDO el USB"
-    echo "[3] Actualizar Ventoy si ya existe en el USB"
-    echo "[q] Salir"
-    echo
-    read_timed "Selecciona una opción: " mode
 
-    case "$mode" in
-        1)
-            VENTOY_MODE="-i"
-            ;;
-        2)
-            VENTOY_MODE="-I"
-            ;;
-        3)
-            VENTOY_MODE="-u"
-            ;;
-        q | Q)
-            exit 0
-            ;;
-        *)
-            err "Opción inválida."
-            exit 1
-            ;;
-    esac
+    while true; do
+        echo
+        echo "[1] Instalar Ventoy desde cero BORRANDO el USB"
+        echo "[2] Forzar instalación limpia BORRANDO el USB"
+        echo "[3] Actualizar Ventoy si ya existe en el USB"
+        echo "[q] Salir"
+        echo
+        read_timed "Selecciona una opción: " mode
+
+        case "$mode" in
+            1)
+                VENTOY_MODE="-i"
+                break
+                ;;
+            2)
+                VENTOY_MODE="-I"
+                break
+                ;;
+            3)
+                VENTOY_MODE="-u"
+                break
+                ;;
+            q | Q)
+                exit 0
+                ;;
+            *)
+                warn "Opción inválida."
+                ;;
+        esac
+    done
 }
 
 install_ventoy() {
