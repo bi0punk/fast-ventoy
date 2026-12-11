@@ -1,0 +1,44 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Publicar release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Comprobar que la versión coincide con el tag
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          if ! grep -q "readonly VERSION=\"${tag}\"" fast_ventoy.sh; then
+            echo "La VERSION de fast_ventoy.sh no coincide con el tag ${GITHUB_REF_NAME}" >&2
+            exit 1
+          fi
+
+      - name: Empaquetar
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          mkdir -p dist
+          tar -czf "dist/fast-ventoy-${tag}.tar.gz" \
+            fast_ventoy.sh install.sh man completions \
+            README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md LICENSE
+          (cd dist && sha256sum "fast-ventoy-${tag}.tar.gz" >"fast-ventoy-${tag}.tar.gz.sha256")
+
+      - name: Crear release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" \
+            --title "fast-ventoy ${GITHUB_REF_NAME}" \
+            --generate-notes \
+            "dist/fast-ventoy-${tag}.tar.gz" \
+            "dist/fast-ventoy-${tag}.tar.gz.sha256"
