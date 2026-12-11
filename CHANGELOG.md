@@ -29,6 +29,7 @@ y este proyecto sigue [Semantic Versioning](https://semver.org/lang/es/).
 - Detección de Ventoy ya instalado para recomendar `update` o `install`.
 - Comprobación de dispositivo de solo lectura y aviso de tamaño insuficiente.
 - Los menús de dispositivo y modo reintentan ante una opción inválida.
+- `--dry-run` comprueba si `sha256.txt` está disponible en el release.
 
 ## [2.0.0] - 2026-12-11
 

@@ -436,6 +436,48 @@ MOCK
     [[ "$output" == *"Opción inválida"* ]]
 }
 
+@test "download_ventoy en dry-run comprueba sha256.txt" {
+    export RELEASE_JSON="$BATS_TEST_TMPDIR/release.json"
+    cat >"$RELEASE_JSON" <<'JSON'
+{
+  "tag_name": "v9.9.9",
+  "assets": [
+    {
+      "name": "ventoy-9.9.9-linux.tar.gz",
+      "browser_download_url": "https://github.com/ventoy/Ventoy/releases/download/v9.9.9/ventoy-9.9.9-linux.tar.gz"
+    }
+  ]
+}
+JSON
+    make_mock curl 'case "$*" in *sha256.txt*) exit 0 ;; *) cat "$RELEASE_JSON" ;; esac'
+    DRY_RUN=1
+
+    run download_ventoy
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"sha256.txt disponible"* ]]
+}
+
+@test "download_ventoy en dry-run avisa si falta sha256.txt" {
+    export RELEASE_JSON="$BATS_TEST_TMPDIR/release-missing.json"
+    cat >"$RELEASE_JSON" <<'JSON'
+{
+  "tag_name": "v9.9.9",
+  "assets": [
+    {
+      "name": "ventoy-9.9.9-linux.tar.gz",
+      "browser_download_url": "https://github.com/ventoy/Ventoy/releases/download/v9.9.9/ventoy-9.9.9-linux.tar.gz"
+    }
+  ]
+}
+JSON
+    make_mock curl 'case "$*" in *sha256.txt*) exit 1 ;; *) cat "$RELEASE_JSON" ;; esac'
+    DRY_RUN=1
+
+    run download_ventoy
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"sha256.txt no disponible"* ]]
+}
+
 @test "has_ventoy_installed detecta las particiones de Ventoy" {
     make_mock lsblk 'printf "VTOYEFI\nVentoy\n"'
     TARGET_DEV="/dev/sdb"

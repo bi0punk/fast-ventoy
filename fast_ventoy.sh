@@ -220,6 +220,30 @@ http_get() {
     fi
 }
 
+http_exists() {
+    local url="$1"
+    local token="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
+
+    if command -v curl >/dev/null 2>&1; then
+        local -a headers=(-H 'Accept: application/vnd.github+json')
+        if [[ -n "$token" ]]; then
+            headers+=(-H "Authorization: Bearer $token")
+        fi
+
+        curl --fail --silent --show-error --location --head \
+            --proto '=https' --proto-redir '=https' --tlsv1.2 \
+            --retry 2 --retry-delay 1 --connect-timeout 10 \
+            "${headers[@]}" --output /dev/null "$url"
+    else
+        local -a wget_opts=(--https-only --tries=2 --timeout=10 --spider)
+        if [[ -n "$token" ]]; then
+            wget_opts+=(--header="Authorization: Bearer $token")
+        fi
+
+        wget -q "${wget_opts[@]}" "$url"
+    fi
+}
+
 refresh_sudo() {
     if [[ -z "$SUDO" ]]; then
         return 0
@@ -938,11 +962,27 @@ download_ventoy() {
         exit 1
     fi
 
+    local sha256_url=""
+    local sha256_file=""
+    if [[ -n "$RELEASE_TAG" ]]; then
+        sha256_url="https://github.com/ventoy/Ventoy/releases/download/${RELEASE_TAG}/sha256.txt"
+        sha256_file="${WORKDIR}/sha256.txt"
+    fi
+
     if ((DRY_RUN)); then
         info "[dry-run] Release: ${RELEASE_TAG:-desconocido}"
         info "[dry-run] Descargaría: $url"
-        if [[ -n "$RELEASE_TAG" ]]; then
-            info "[dry-run] Verificaría SHA256 con: https://github.com/ventoy/Ventoy/releases/download/${RELEASE_TAG}/sha256.txt"
+        if [[ -n "$sha256_url" ]]; then
+            info "[dry-run] Verificaría SHA256 con: $sha256_url"
+            if http_exists "$sha256_url"; then
+                info "[dry-run] sha256.txt disponible."
+            elif ((INSECURE)); then
+                warn "[dry-run] sha256.txt no disponible; se omitiría por --insecure."
+            else
+                warn "[dry-run] sha256.txt no disponible; la ejecución real fallaría (usa --insecure para omitir)."
+            fi
+        else
+            warn "[dry-run] No se pudo determinar el tag del release; no se puede comprobar sha256.txt."
         fi
         return 0
     fi
@@ -959,13 +999,10 @@ download_ventoy() {
     log "Descarga completada."
 
     info "Verificando checksum SHA256..."
-    if [[ -z "$RELEASE_TAG" ]]; then
+    if [[ -z "$RELEASE_TAG" || -z "$sha256_url" ]]; then
         err "No pude determinar el tag del release de Ventoy."
         exit 1
     fi
-
-    local sha256_url="https://github.com/ventoy/Ventoy/releases/download/${RELEASE_TAG}/sha256.txt"
-    local sha256_file="${WORKDIR}/sha256.txt"
 
     if download_file "$sha256_url" "$sha256_file"; then
         verify_sha256 "$file" "$sha256_file" || {
