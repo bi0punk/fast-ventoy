@@ -1,6 +1,9 @@
 # fast-ventoy
 
-Script Bash interactivo para crear un USB booteable con Ventoy en Linux. Detecta automáticamente dispositivos USB, descarga la última versión de Ventoy, verifica su integridad con SHA256 y la instala.
+Script Bash interactivo (y también no interactivo) para crear un USB booteable con
+[Ventoy](https://www.ventoy.net/) en Linux. Detecta dispositivos USB, descarga la
+versión de Ventoy que elijas, verifica su integridad con SHA256 y la instala de forma
+segura.
 
 [![Bash](https://img.shields.io/badge/Bash-4.0%2B-4EAA25?logo=gnubash)](https://www.gnu.org/software/bash/)
 [![CI](https://github.com/bi0punk/fast-ventoy/actions/workflows/ci.yml/badge.svg)](https://github.com/bi0punk/fast-ventoy/actions/workflows/ci.yml)
@@ -10,86 +13,76 @@ Script Bash interactivo para crear un USB booteable con Ventoy en Linux. Detecta
 
 - [Características](#características)
 - [Arquitectura](#arquitectura)
-- [Stack](#stack)
-- [Estructura del repositorio](#estructura-del-repositorio)
+- [Requisitos](#requisitos)
 - [Instalación](#instalación)
 - [Uso](#uso)
+- [Opciones de CLI](#opciones-de-cli)
 - [Flujo interactivo](#flujo-interactivo)
 - [Seguridad](#seguridad)
-- [Tests / CI](#tests--ci)
+- [Tests y CI](#tests-y-ci)
+- [Estructura del repositorio](#estructura-del-repositorio)
 - [Roadmap](#roadmap)
 - [Licencia](#licencia)
 
 ## Características
 
-- Detección automática de dispositivos USB removibles vía `lsblk`
-- Menú interactivo para seleccionar el dispositivo destino con timeout de 120s
-- Validación de permisos: verifica que `sudo` funciona antes de continuar
-- Descarga de la última versión de Ventoy desde GitHub Releases usando `jq`
-- **Verificación SHA256** de la descarga contra el release de GitHub
-- Desmontaje automático de particiones montadas en el dispositivo
-- Confirmación explícita antes de escribir en el dispositivo (`SI BORRAR /dev/sdb`)
-- Manejo de señales: `SIGINT` y `SIGTERM` limpian el entorno temporal y salen
-- Colores ANSI solo cuando la salida es un TTY (no corrompe logs ni pipes)
-- Tres modos de operación: instalar (`-i`), forzar instalación limpia (`-I`), actualizar (`-u`)
-- Control de errores: verifica el código de salida de `Ventoy2Disk.sh`
+- **Detección automática** de discos USB/removibles mediante `lsblk --json` + `jq`
+  (robusta ante columnas vacías).
+- **Selección interactiva** del dispositivo con timeout configurable.
+- **Protecciones de seguridad** antes de escribir:
+  - rechaza el disco que contiene la raíz `/`;
+  - rechaza discos con montajes críticos (`/`, `/boot`, `/home`, `/usr`, …);
+  - exige que el dispositivo sea USB/removible salvo `--allow-internal`;
+  - confirmación explícita escribiendo `SI BORRAR /dev/sdX`.
+- **Descarga verificada**: obtiene el release desde la API de GitHub y valida el
+  tarball contra `sha256.txt` del release (fail-closed).
+- **HTTPS endurecido**: `--proto '=https'`, TLS 1.2+, reintentos y timeouts.
+- **Tres modos**: instalar (`-i`), forzar instalación limpia (`-I`) y actualizar (`-u`).
+- **Modo no interactivo** con `--device`, `--mode` y `--yes`, ideal para automatización.
+- **`--dry-run`** para simular todo el flujo sin escribir en el disco.
+- **CLI completa**: `--help`, `--version`, `--log`, `--quiet`.
+- **Manejo de señales** (`SIGINT`/`SIGTERM`) sin borrar el directorio temporal durante
+  una escritura en curso.
+- Colores ANSI solo en TTY y respeto de `NO_COLOR`.
 
 ## Arquitectura
 
 ```mermaid
 flowchart TD
-  START[Ejecución sudo ./fast_ventoy.sh] --> DEPS[check_dependencies]
-  DEPS --> SUDO[require_root_or_sudo]
-  SUDO --> USB[show_all_disks / get_usb_devices]
-  USB --> SEL[select_device con timeout 120s]
-  SEL --> CONF[confirm_device: escribir SI BORRAR /dev/sdX]
+  START[./fast_ventoy.sh] --> PARSE[parse_args / --help / --version]
+  PARSE --> DEPS[check_dependencies]
+  DEPS --> MODE[normalize_mode]
+  MODE --> DEV{--device?}
+  DEV -- sí --> VERIFY[verify_target_device]
+  DEV -- no --> SHOW[show_all_disks + select_device]
+  SHOW --> VERIFY
+  VERIFY --> SAFE[validate_target_device<br/>raíz / montajes críticos / removible]
+  SAFE --> CONF[confirm_device<br/>SI BORRAR /dev/sdX]
   CONF --> UMOUNT[unmount_partitions]
-  UMOUNT --> MODE[select_mode: -i / -I / -u]
-  MODE --> DL[download_ventoy: GitHub Releases API + jq]
-  DL --> SHA[Verificación checksum SHA256]
-  SHA --> EXTRA[Extraer tarball]
-  EXTRA --> VENTOY[Instalar: Ventoy2Disk.sh]
-  VENTOY --> RESULT[show_result: instrucciones para copiar ISOs]
+  UMOUNT --> SELMODE[select_mode si falta --mode]
+  SELMODE --> DL[download_ventoy<br/>GitHub API + jq]
+  DL --> SHA[verify_sha256 con sha256.txt]
+  SHA --> EXTRA[extraer tarball]
+  EXTRA --> INSTALL[Ventoy2Disk.sh -i / -I / -u]
+  INSTALL --> RESULT[show_result + verificación de labels]
 ```
 
-## Stack
-
-- **Bash** (shell script, >= 4.0)
-- Dependencias del sistema: `lsblk`, `awk`, `grep`, `sed`, `tar`, `sha256sum`, `jq`, `curl` o `wget`
-- CI: [ShellCheck](https://www.shellcheck.net/)
-- Sin librerías externas
-
-## Estructura del repositorio
-
-```
-fast-ventoy/
-├── fast_ventoy.sh       # Script principal
-├── tests/
-│   └── .gitkeep         # Placeholder para tests futuros
-├── .env.example          # Placeholder de configuración
-├── .github/
-│   └── workflows/
-│       └── ci.yml        # CI: ShellCheck
-├── .gitignore
-├── LICENSE
-└── README.md
-```
-
-## Instalación
-
-### Requisitos
+## Requisitos
 
 - Linux (probado en Debian/Ubuntu/Kali y derivados)
 - Bash >= 4.0
-- `sudo` o ejecución como root
-- `curl` o `wget` instalados
-- `jq` instalado (para parseo seguro del JSON de GitHub API)
+- `sudo` (o ejecutar como root)
+- Dependencias del sistema:
+  `lsblk`, `findmnt`, `readlink`, `awk`, `grep`, `sed`, `tar`, `sha256sum`, `jq`
+- `curl` **o** `wget`
 
 Instalación de dependencias en Debian/Ubuntu:
 
 ```bash
-sudo apt update && sudo apt install -y curl wget tar jq
+sudo apt update && sudo apt install -y curl wget tar jq util-linux
 ```
+
+## Instalación
 
 ```bash
 git clone https://github.com/bi0punk/fast-ventoy.git
@@ -99,76 +92,137 @@ chmod +x fast_ventoy.sh
 
 ## Uso
 
+Modo interactivo (recomendado):
+
 ```bash
-sudo ./fast_ventoy.sh
+./fast_ventoy.sh
 ```
 
-### Flujo interactivo
+El script pide permisos con `sudo` cuando los necesita. No es necesario lanzarlo con
+`sudo`; si lo haces, también funciona.
 
-1. El script lista todos los discos y detecta USBs automáticamente:
+Modo no interactivo:
 
-```
-Discos detectados:
-NAME    SIZE MODEL            TRAN  RM TYPE
-sda   238.5G WDC             sata   0 disk
-sdb    14.9G USB Flash Drive  usb   1 disk
-```
+```bash
+# Instalar Ventoy borrando el USB
+./fast_ventoy.sh --device /dev/sdb --mode install --yes
 
-2. Selecciona un dispositivo (o escríbelo manualmente)
-3. Si no se detecta ningún USB, se permite escribir la ruta manualmente
-4. Confirma escribiendo exactamente `SI BORRAR /dev/sdb`
-5. Elige modo de instalación:
-   - `[1]` Instalar Ventoy desde cero
-   - `[2]` Forzar instalación limpia
-   - `[3]` Actualizar Ventoy si ya existe
-6. El script descarga Ventoy, verifica el checksum SHA256, lo extrae y ejecuta `Ventoy2Disk.sh`
-7. Al terminar, muestra instrucciones para copiar ISOs:
+# Actualizar un USB que ya tiene Ventoy
+./fast_ventoy.sh --device /dev/sdb --mode update --yes
 
-```
-Siguiente paso:
-1. Desconecta y conecta nuevamente el pendrive si tu sistema no lo monta solo.
-2. Copia tus archivos ISO directamente a la partición grande del USB.
-3. Arranca el equipo desde USB y Ventoy mostrará el menú de ISOs.
+# Simular sin escribir nada
+./fast_ventoy.sh --dry-run --device /dev/sdb --mode force
 
-Ejemplo para copiar una ISO:
-  cp ~/Descargas/ubuntu.iso /media/$USER/Ventoy/
+# Instalar una versión concreta
+./fast_ventoy.sh --device /dev/sdb --mode install --ventoy-version 1.1.19
 ```
 
-### Comportamiento ante timeout
+## Opciones de CLI
 
-Si el usuario no responde un prompt en **120 segundos**, el script muestra un aviso de timeout y sale limpiamente, eliminando el directorio temporal creado.
+| Opción | Descripción |
+|---|---|
+| `-d, --device DEV` | Dispositivo destino (ej. `/dev/sdb`). |
+| `-m, --mode MODE` | `install`, `force` o `update` (también `-i`, `-I`, `-u`). |
+| `-y, --yes` | Omite la confirmación destructiva. Requiere `--device` y `--mode`. |
+| `--ventoy-version V` | Instala una versión concreta (ej. `1.1.19`). |
+| `--allow-internal` | Permite discos no marcados como removibles (bajo tu responsabilidad). |
+| `--insecure` | Permite continuar si no se puede descargar `sha256.txt`. |
+| `-n, --dry-run` | Muestra lo que se haría sin escribir en el disco. |
+| `-q, --quiet` | Reduce la salida informativa. |
+| `--log FILE` | Guarda la salida en un archivo de log. |
+| `-V, --version` | Muestra la versión. |
+| `-h, --help` | Muestra la ayuda. |
 
-### Manejo de señales
+## Flujo interactivo
 
-Presionar `Ctrl+C` o recibir `SIGTERM` detiene el script de forma segura, ejecuta la limpieza del directorio temporal y muestra un mensaje de advertencia.
+1. Lista todos los discos y detecta automáticamente USBs/removibles:
+
+   ```
+   Discos detectados:
+   NAME    SIZE MODEL            TRAN  RM TYPE
+   sda   238.5G WDC             sata   0 disk
+   sdb    14.9G USB Flash Drive  usb   1 disk
+   ```
+
+2. Selecciona un dispositivo (o escribe la ruta manualmente).
+3. Se validan las protecciones de seguridad (raíz, montajes críticos, removibilidad).
+4. Confirma escribiendo exactamente `SI BORRAR /dev/sdb`.
+5. Elige el modo de instalación:
+   - `[1]` Instalar Ventoy desde cero (borra el USB).
+   - `[2]` Forzar instalación limpia (borra el USB).
+   - `[3]` Actualizar Ventoy si ya existe.
+6. Descarga Ventoy, verifica SHA256, lo extrae y ejecuta `Ventoy2Disk.sh`.
+7. Muestra el estado final y verifica que aparezcan las particiones de Ventoy.
+
+### Timeout y señales
+
+- Si no respondes un prompt en `PROMPT_TIMEOUT` segundos (120 por defecto), el script
+  avisa y sale limpiamente.
+- `Ctrl+C` / `SIGTERM` cancelan de forma segura. Si la señal llega **durante la
+  escritura**, el script avisa y conserva el directorio temporal para no dejar el
+  dispositivo en un estado peor.
 
 ## Seguridad
 
-- **Descarga verificada:** se descarga el archivo `.sha256` del release de GitHub y se valida contra el tarball descargado con `sha256sum -c`
-- **Parseo seguro:** el JSON de la API de GitHub se procesa con `jq` en lugar de `grep`, evitando falsos positivos por formato inesperado
-- **Confirmación explícita:** se requiere escribir el texto exacto `SI BORRAR /dev/sdX` para proceder, previniendo escrituras accidentales
-- **Validación de sudo:** antes de cualquier operación con privilegios se verifica que `sudo` esté funcionando correctamente
-- **Directorio temporal limpio:** el directorio de descarga se crea con `mktemp -d` y se elimina en el `trap cleanup EXIT`, incluso ante interrupciones
+- **Protección contra el disco del sistema:** se compara el destino con el disco que
+  contiene `/` y se rechazan montajes críticos.
+- **Confirmación destructiva:** se exige escribir el texto exacto `SI BORRAR /dev/sdX`.
+- **Checksum fail-closed:** si no se puede descargar `sha256.txt` o el hash no coincide,
+  se aborta salvo `--insecure`.
+- **Descarga por HTTPS** con TLS 1.2+, reintentos y timeouts.
+- **Directorio temporal** creado con `mktemp -d` y eliminado en el trap `EXIT`.
+- **Validación de `sudo`** y renovación de credenciales antes de escribir.
 
-## Tests / CI
-
-CI: GitHub Actions ejecuta ShellCheck en cada push y pull request.
+## Tests y CI
 
 ```bash
-# Localmente
-shellcheck fast_ventoy.sh
+# ShellCheck
+shellcheck -x -S warning fast_ventoy.sh tests/helpers/setup.bash
 
-# Con verbose output para más detalle
-shellcheck -x -s bash fast_ventoy.sh
+# Formato
+shfmt -d -i 4 -ci fast_ventoy.sh
+
+# Tests
+bats tests/
+```
+
+CI (GitHub Actions) ejecuta en cada push a `dev`/`main` y en cada PR:
+
+- `bash -n`
+- ShellCheck
+- `shfmt -d`
+- suite de tests con `bats`
+- smoke test de `--version` y `--help`
+
+## Estructura del repositorio
+
+```
+fast-ventoy/
+├── fast_ventoy.sh              # Script principal
+├── tests/
+│   ├── fast_ventoy.bats        # Suite de tests
+│   ├── helpers/setup.bash      # Helpers y mocks
+│   └── fixtures/               # JSON de lsblk para tests
+├── .github/
+│   ├── workflows/ci.yml        # CI
+│   ├── ISSUE_TEMPLATE/
+│   └── PULL_REQUEST_TEMPLATE.md
+├── CHANGELOG.md
+├── CONTRIBUTING.md
+├── SECURITY.md
+├── LICENSE
+└── README.md
 ```
 
 ## Roadmap
 
 - [x] Instalación/actualización interactiva de Ventoy en USB
-- [x] Verificación SHA256 de la descarga
-- [ ] Selección de versión específica
-- [ ] Modo no-interactivo
-- [ ] Soporte para múltiples USBs en paralelo
+- [x] Verificación SHA256 fail-closed
+- [x] Selección de versión específica
+- [x] Modo no interactivo
+- [x] `--dry-run`
+- [ ] Soporte experimental para múltiples USBs en lote
+- [ ] Empaquetado (AUR, `.deb`) y página man
 
 ## Licencia
 

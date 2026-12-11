@@ -1,0 +1,40 @@
+# Changelog
+
+Todos los cambios relevantes de este proyecto se documentan en este archivo.
+
+El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
+y este proyecto sigue [Semantic Versioning](https://semver.org/lang/es/).
+
+## [2.0.0] - 2026-12-11
+
+### Corregido
+
+- `read_timed` usaba mal las opciones de `read`, lo que rompía todos los prompts.
+- La regex de la API de GitHub no encontraba el tarball (`ventoy-1.1.19-linux.tar.gz`).
+- La detección automática de USB nunca se ejecutaba porque el array estaba vacío.
+- El parseo de `lsblk` con `awk` se rompía cuando `TRAN` venía vacío.
+- La verificación SHA256 descargaba una URL inexistente (`*.tar.gz.sha256`); ahora usa
+  `sha256.txt` del release y es fail-closed.
+- El mensaje de error de `Ventoy2Disk.sh` ahora informa el código de salida real.
+
+### Añadido
+
+- CLI: `--help`, `--version`, `--device`, `--mode`, `--yes`, `--dry-run`,
+  `--ventoy-version`, `--allow-internal`, `--insecure`, `--quiet`, `--log`.
+- Modo no interactivo para automatización.
+- Validaciones de seguridad: disco raíz, montajes críticos y removibilidad.
+- Renovación de credenciales de `sudo` antes de escribir.
+- Descargas HTTPS endurecidas (TLS 1.2+, reintentos, timeouts).
+- Suite de tests con `bats` y mocks de `lsblk`.
+- CI con `bash -n`, ShellCheck, `shfmt` y tests.
+- `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md` y plantillas de GitHub.
+
+### Cambiado
+
+- El script puede ejecutarse sin `sudo`; pide permisos cuando los necesita.
+- `header` ya no usa `clear` cuando la salida no es un TTY.
+- Colores respetan `NO_COLOR`.
+
+## [1.0.0] - 2025
+
+- Versión inicial: detección de USB, descarga de Ventoy e instalación interactiva.
