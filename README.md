@@ -90,6 +90,20 @@ cd fast-ventoy
 chmod +x fast_ventoy.sh
 ```
 
+### Instalar como comando del sistema
+
+```bash
+./install.sh          # instala fast-ventoy en /usr/local/bin
+sudo PREFIX=/usr ./install.sh
+man fast-ventoy
+```
+
+Incluye página man y autocompletado para Bash y Zsh. Para desinstalar:
+
+```bash
+./install.sh uninstall
+```
+
 ## Uso
 
 Modo interactivo (recomendado):
@@ -199,6 +213,12 @@ CI (GitHub Actions) ejecuta en cada push a `dev`/`main` y en cada PR:
 ```
 fast-ventoy/
 ├── fast_ventoy.sh              # Script principal
+├── install.sh                  # Instalador local (bin, man, completions)
+├── man/
+│   └── fast-ventoy.1           # Página man
+├── completions/
+│   ├── fast-ventoy.bash        # Autocompletado Bash
+│   └── _fast-ventoy            # Autocompletado Zsh
 ├── tests/
 │   ├── fast_ventoy.bats        # Suite de tests
 │   ├── helpers/setup.bash      # Helpers y mocks
@@ -221,8 +241,9 @@ fast-ventoy/
 - [x] Selección de versión específica
 - [x] Modo no interactivo
 - [x] `--dry-run`
+- [x] Instalador local, página man y autocompletado
 - [ ] Soporte experimental para múltiples USBs en lote
-- [ ] Empaquetado (AUR, `.deb`) y página man
+- [ ] Paquetes AUR y `.deb`
 
 ## Licencia
 

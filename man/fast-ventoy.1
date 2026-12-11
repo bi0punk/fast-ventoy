@@ -1,0 +1,90 @@
+.TH FAST-VENTOY 1 "2026-12-11" "fast-ventoy 2.0.0" "Manual de usuario"
+.SH NOMBRE
+fast-ventoy \- crear un USB booteable con Ventoy en Linux
+.SH SINOPSIS
+.B fast-ventoy
+[\fIOPCIONES\fR]
+.SH DESCRIPCIÓN
+.B fast-ventoy
+detecta dispositivos USB, descarga la versión elegida de Ventoy desde GitHub,
+verifica su integridad con SHA256 e instala o actualiza Ventoy en el dispositivo
+seleccionado.
+.PP
+Antes de escribir, el script valida que el destino no sea el disco del sistema,
+no tenga montajes críticos y parezca un dispositivo removible.
+.SH OPCIONES
+.TP
+.BR \-d ", " \-\-device " " \fIDEV\fR
+Dispositivo destino, por ejemplo \fI/dev/sdb\fR.
+.TP
+.BR \-m ", " \-\-mode " " \fIMODO\fR
+Modo de operación: \fBinstall\fR, \fBforce\fR o \fBupdate\fR.
+.TP
+.BR \-y ", " \-\-yes
+Omite la confirmación destructiva. Requiere \fB\-\-device\fR y \fB\-\-mode\fR.
+.TP
+.BR \-\-ventoy\-version " " \fIV\fR
+Instala una versión concreta de Ventoy, por ejemplo \fI1.1.19\fR.
+.TP
+.B \-\-allow\-internal
+Permite discos no marcados como removibles.
+.TP
+.B \-\-insecure
+Permite continuar si no se puede descargar \fIsha256.txt\fR.
+.TP
+.BR \-n ", " \-\-dry\-run
+Muestra las acciones sin escribir en el dispositivo.
+.TP
+.BR \-q ", " \-\-quiet
+Reduce la salida informativa.
+.TP
+.BR \-\-log " " \fIFILE\fR
+Guarda la salida en un archivo de log.
+.TP
+.BR \-V ", " \-\-version
+Muestra la versión.
+.TP
+.BR \-h ", " \-\-help
+Muestra la ayuda.
+.SH EJEMPLOS
+.PP
+Modo interactivo:
+.PP
+.nf
+.RS
+fast-ventoy
+.RE
+.fi
+.PP
+Instalación no interactiva:
+.PP
+.nf
+.RS
+fast-ventoy \-\-device /dev/sdb \-\-mode install \-\-yes
+.RE
+.fi
+.PP
+Simulación:
+.PP
+.nf
+.RS
+fast-ventoy \-\-dry\-run \-\-device /dev/sdb \-\-mode force
+.RE
+.fi
+.SH SEGURIDAD
+La instalación de Ventoy puede borrar todo el contenido del dispositivo.
+El script exige confirmación explícita salvo que se use \fB\-\-yes\fR.
+La verificación SHA256 es fail-closed: si no se puede verificar, aborta salvo
+que se use \fB\-\-insecure\fR.
+.SH ARCHIVOS
+.TP
+.I /usr/local/bin/fast-ventoy
+Binario instalado por \fIinstall.sh\fR.
+.SH VÉASE TAMBIÉN
+.BR lsblk (8),
+.BR findmnt (8),
+.BR sha256sum (1)
+.PP
+Documentación: https://github.com/bi0punk/fast-ventoy
+.SH AUTOR
+bi0punk

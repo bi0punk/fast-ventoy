@@ -1,0 +1,18 @@
+#compdef fast-ventoy
+
+_fast-ventoy() {
+    _arguments \
+        '(-d --device)'{-d,--device}'[Dispositivo destino]:dispositivo:_files -W /dev' \
+        '(-m --mode)'{-m,--mode}'[Modo de operacion]:modo:(install force update)' \
+        '(-y --yes)'{-y,--yes}'[Omitir confirmacion destructiva]' \
+        '(-n --dry-run)'{-n,--dry-run}'[Simular sin escribir]' \
+        '(-q --quiet)'{-q,--quiet}'[Menos salida]' \
+        '(-V --version)'{-V,--version}'[Mostrar version]' \
+        '(-h --help)'{-h,--help}'[Mostrar ayuda]' \
+        '--ventoy-version[Version concreta de Ventoy]:version:' \
+        '--allow-internal[Permitir discos no removibles]' \
+        '--insecure[Omitir SHA256 si falta sha256.txt]' \
+        '--log[Guardar log en archivo]:archivo:_files'
+}
+
+_fast-ventoy "$@"

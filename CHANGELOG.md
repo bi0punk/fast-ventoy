@@ -32,6 +32,7 @@ y este proyecto sigue [Semantic Versioning](https://semver.org/lang/es/).
 - Suite de tests con `bats` y mocks de `lsblk`.
 - CI con `bash -n`, ShellCheck, `shfmt` y tests.
 - `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md` y plantillas de GitHub.
+- `install.sh` con soporte `PREFIX`/`DESTDIR`, página man y autocompletado Bash/Zsh.
 
 ### Cambiado
 

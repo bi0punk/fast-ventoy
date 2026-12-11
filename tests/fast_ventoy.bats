@@ -180,6 +180,19 @@ MOCK
     [[ "$output" == *"No se puede escribir"* ]]
 }
 
+@test "install.sh instala y desinstala en DESTDIR" {
+    local pkg="$BATS_TEST_TMPDIR/pkg"
+
+    run env DESTDIR="$pkg" PREFIX=/usr bash "$PROJECT_ROOT/install.sh"
+    [ "$status" -eq 0 ]
+    [ -x "$pkg/usr/bin/fast-ventoy" ]
+    [ -f "$pkg/usr/share/man/man1/fast-ventoy.1" ]
+
+    run env DESTDIR="$pkg" PREFIX=/usr bash "$PROJECT_ROOT/install.sh" uninstall
+    [ "$status" -eq 0 ]
+    [ ! -e "$pkg/usr/bin/fast-ventoy" ]
+}
+
 @test "--version imprime la version" {
     run bash "$PROJECT_ROOT/fast_ventoy.sh" --version
     [ "$status" -eq 0 ]

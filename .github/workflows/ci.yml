@@ -20,19 +20,19 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Comprobar sintaxis
-        run: bash -n fast_ventoy.sh
+        run: bash -n fast_ventoy.sh install.sh
 
       - name: Instalar herramientas
         run: sudo apt-get update && sudo apt-get install -y shellcheck
 
       - name: ShellCheck
-        run: shellcheck -x -S warning fast_ventoy.sh tests/helpers/setup.bash
+        run: shellcheck -x -S warning fast_ventoy.sh install.sh tests/helpers/setup.bash completions/fast-ventoy.bash
 
       - name: shfmt
         run: |
           curl -fsSL -o /tmp/shfmt https://github.com/mvdan/sh/releases/download/v3.10.0/shfmt_v3.10.0_linux_amd64
           chmod +x /tmp/shfmt
-          /tmp/shfmt -d -i 4 -ci fast_ventoy.sh
+          /tmp/shfmt -d -i 4 -ci fast_ventoy.sh install.sh completions/fast-ventoy.bash
 
   test:
     name: Tests
@@ -50,3 +50,4 @@ jobs:
         run: |
           ./fast_ventoy.sh --version
           ./fast_ventoy.sh --help >/dev/null
+          ./install.sh --help >/dev/null
