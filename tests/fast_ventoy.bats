@@ -166,6 +166,32 @@ load 'helpers/setup'
     [ "$status" -ne 0 ]
 }
 
+@test "is_readonly_device detecta el modo solo lectura" {
+    make_mock blockdev 'echo 1'
+    run is_readonly_device /dev/sdb
+    [ "$status" -eq 0 ]
+}
+
+@test "is_readonly_device es falso en modo escritura" {
+    make_mock blockdev 'echo 0'
+    run is_readonly_device /dev/sdb
+    [ "$status" -ne 0 ]
+}
+
+@test "check_device_size advierte con dispositivos pequenos" {
+    make_mock lsblk 'echo 536870912'
+    run check_device_size /dev/sdb
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"muy pequeño"* ]]
+}
+
+@test "check_device_size no advierte con dispositivos grandes" {
+    make_mock lsblk 'echo 17179869184'
+    run check_device_size /dev/sdb
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+}
+
 @test "get_parent_disk resuelve una particion a su disco" {
     make_mock lsblk 'case "$*" in
         *PKNAME*) echo sda ;;

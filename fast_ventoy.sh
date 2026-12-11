@@ -518,6 +518,25 @@ is_removable_device() {
         ' >/dev/null 2>&1
 }
 
+is_readonly_device() {
+    local dev="$1"
+
+    command -v blockdev >/dev/null 2>&1 || return 1
+    [[ "$(blockdev --getro "$dev" 2>/dev/null || printf '0')" == "1" ]]
+}
+
+check_device_size() {
+    local dev="$1"
+    local size_bytes
+
+    size_bytes="$(lsblk -bno SIZE "$dev" 2>/dev/null | sed -n '1p')"
+    [[ -n "$size_bytes" ]] || return 0
+
+    if ((size_bytes < 1073741824)); then
+        warn "El dispositivo $dev es muy pequeño ($((size_bytes / 1024 / 1024)) MiB); Ventoy podría no funcionar."
+    fi
+}
+
 lsblk_mountpoints_json() {
     local dev="$1"
 
@@ -687,6 +706,13 @@ verify_target_device() {
         exit 1
     fi
 
+    if is_readonly_device "$TARGET_DEV"; then
+        err "El dispositivo $TARGET_DEV está en modo solo lectura."
+        echo "Revisa el interruptor físico o el adaptador antes de continuar."
+        exit 1
+    fi
+
+    check_device_size "$TARGET_DEV"
     validate_target_device "$TARGET_DEV"
 
     echo
