@@ -70,12 +70,15 @@ read_timed() {
     local prompt="$1"
     local varname="$2"
     local timeout="${3:-120}"
-    # shellcheck disable=SC2229
-    read -rp -t "$timeout" "$prompt" "$varname" || {
+    local input=""
+
+    if ! IFS= read -r -t "$timeout" -p "$prompt" input; then
+        echo
         warn "Tiempo de espera agotado (${timeout}s). Saliendo."
-        cleanup
         exit 1
-    }
+    fi
+
+    printf -v "$varname" '%s' "$input"
 }
 
 need_cmd() {
