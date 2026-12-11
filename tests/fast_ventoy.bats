@@ -53,7 +53,11 @@ load 'helpers/setup'
 
 @test "validate_target_device rechaza el disco raiz" {
     make_mock findmnt 'echo /dev/sda2'
-    make_mock lsblk 'case "$*" in *PKNAME*) echo sda ;; *) printf "{\"blockdevices\":[]}" ;; esac'
+    make_mock lsblk 'case "$*" in
+        *PKNAME*) echo sda ;;
+        *TYPE*) case "$*" in *"/dev/sda2"*) echo part ;; *) echo disk ;; esac ;;
+        *) printf "{\"blockdevices\":[]}" ;;
+    esac'
 
     run validate_target_device /dev/sda
     [ "$status" -eq 1 ]
@@ -62,7 +66,12 @@ load 'helpers/setup'
 
 @test "validate_target_device rechaza montajes criticos anidados" {
     make_mock findmnt 'echo /dev/sda2'
-    make_mock lsblk 'case "$*" in *MOUNTPOINTS*) echo /home/usuario ;; *PKNAME*) echo sda ;; *) printf "{\"blockdevices\":[]}" ;; esac'
+    make_mock lsblk 'case "$*" in
+        *MOUNTPOINTS*) printf "{\"blockdevices\":[{\"name\":\"sdb\",\"path\":\"/dev/sdb\",\"type\":\"disk\",\"mountpoints\":[\"/home/usuario\",\"/\"]}]}" ;;
+        *PKNAME*) echo sda ;;
+        *TYPE*) case "$*" in *"/dev/sda2"*) echo part ;; *) echo disk ;; esac ;;
+        *) echo "" ;;
+    esac'
 
     run validate_target_device /dev/sdb
     [ "$status" -eq 1 ]
@@ -95,11 +104,39 @@ load 'helpers/setup'
 }
 
 @test "get_parent_disk resuelve una particion a su disco" {
-    make_mock lsblk 'echo sda'
+    make_mock lsblk 'case "$*" in
+        *PKNAME*) echo sda ;;
+        *TYPE*) case "$*" in *"/dev/sda1"*) echo part ;; *) echo disk ;; esac ;;
+        *) echo "" ;;
+    esac'
 
     run get_parent_disk /dev/sda1
     [ "$status" -eq 0 ]
     [ "$output" = "/dev/sda" ]
+}
+
+@test "get_parent_disk sube por LVM hasta el disco fisico" {
+    make_mock lsblk 'case "$*" in
+        *PKNAME*)
+            case "$*" in
+                *"/dev/mapper/vg-root"*) echo nvme0n1p3 ;;
+                *"/dev/nvme0n1p3"*) echo nvme0n1 ;;
+                *) echo "" ;;
+            esac
+            ;;
+        *TYPE*)
+            case "$*" in
+                *"/dev/mapper/vg-root"*) echo lvm ;;
+                *"/dev/nvme0n1p3"*) echo part ;;
+                *) echo disk ;;
+            esac
+            ;;
+        *) echo "" ;;
+    esac'
+
+    run get_parent_disk /dev/mapper/vg-root
+    [ "$status" -eq 0 ]
+    [ "$output" = "/dev/nvme0n1" ]
 }
 
 @test "normalize_mode traduce install, force y update" {

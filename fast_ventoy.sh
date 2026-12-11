@@ -434,14 +434,29 @@ is_removable_device() {
 
 get_parent_disk() {
     local src="$1"
-    local parent=""
-    parent="$(lsblk -no PKNAME "$src" 2>/dev/null | head -n 1 | tr -d '[:space:]')"
+    local cur parent type i
 
-    if [[ -n "$parent" ]]; then
-        printf '/dev/%s\n' "$parent"
-    else
-        readlink -f "$src"
-    fi
+    cur="$(readlink -f "$src" 2>/dev/null || printf '%s' "$src")"
+
+    for i in 1 2 3 4 5; do
+        type="$(lsblk -dno TYPE "$cur" 2>/dev/null | head -n 1 | tr -d '[:space:]')"
+
+        if [[ -z "$type" || "$type" == "disk" ]]; then
+            printf '%s\n' "$cur"
+            return 0
+        fi
+
+        parent="$(lsblk -no PKNAME "$cur" 2>/dev/null | head -n 1 | tr -d '[:space:]')"
+
+        if [[ -z "$parent" ]]; then
+            printf '%s\n' "$cur"
+            return 0
+        fi
+
+        cur="/dev/$parent"
+    done
+
+    printf '%s\n' "$cur"
 }
 
 validate_target_device() {
@@ -451,7 +466,7 @@ validate_target_device() {
 
     dev_real="$(readlink -f "$dev")"
 
-    root_src="$(findmnt -n -o SOURCE / 2>/dev/null || true)"
+    root_src="$(findmnt -n -o SOURCE -T / 2>/dev/null | sed 's/\[.*//' || true)"
     if [[ -n "$root_src" ]]; then
         root_disk="$(get_parent_disk "$root_src")"
         root_real="$(readlink -f "$root_disk" 2>/dev/null || true)"
@@ -463,8 +478,6 @@ validate_target_device() {
 
     local mountpoint critical critical_hit
     while IFS= read -r mountpoint; do
-        mountpoint="${mountpoint#"${mountpoint%%[![:space:]]*}"}"
-        mountpoint="${mountpoint%"${mountpoint##*[![:space:]]}"}"
         [[ -z "$mountpoint" ]] && continue
 
         critical_hit=""
@@ -480,7 +493,16 @@ validate_target_device() {
             err "El dispositivo tiene montado un punto critico ($mountpoint). Abortando."
             exit 1
         fi
-    done < <(lsblk -lnpo MOUNTPOINTS "$dev" 2>/dev/null || true)
+    done < <(
+        lsblk -J -o NAME,PATH,MOUNTPOINTS "$dev" 2>/dev/null |
+            jq -r '
+                .blockdevices[]?
+                | ..
+                | objects
+                | .mountpoints[]?
+                | select(. != null and . != "")
+            ' 2>/dev/null || true
+    )
 
     if ! is_removable_device "$dev"; then
         if ((ALLOW_INTERNAL)); then
@@ -890,8 +912,8 @@ main() {
 
     select_device
     confirm_device
-    unmount_partitions
     select_mode
+    unmount_partitions
     download_ventoy
     install_ventoy
     show_result
