@@ -154,12 +154,28 @@ show_all_disks() {
 }
 
 get_usb_devices() {
-    # Devuelve dispositivos tipo disk que sean USB o removibles.
-    lsblk -dnpo NAME,TRAN,RM,TYPE | awk '$4=="disk" && ($2=="usb" || $3=="1") {print $1}'
+    # Devuelve rutas de discos USB o removibles usando JSON (robusto ante columnas vacías).
+    lsblk -J -o NAME,PATH,TYPE,TRAN,RM 2>/dev/null \
+        | jq -r '
+            .blockdevices[]?
+            | ..
+            | objects
+            | select(.type == "disk")
+            | select(
+                ((.tran // "" | ascii_downcase) == "usb")
+                or (.rm == true)
+                or (.rm == 1)
+                or (.rm == "1")
+              )
+            | (.path // ("/dev/" + .name))
+        ' 2>/dev/null \
+        | sort -u
 }
 
 select_device() {
-    local devices=() opt i
+    local devices=() opt i dev
+
+    mapfile -t devices < <(get_usb_devices)
 
     echo -e "${BOLD}Pendrives / discos removibles detectados:${RESET}"
     echo
@@ -170,10 +186,9 @@ select_device() {
         echo "Puedes escribir manualmente el dispositivo, por ejemplo: /dev/sdb"
         read_timed "Dispositivo destino: " TARGET_DEV
     else
-        local i=1
-        for dev in "${devices[@]}"; do
-            echo "[$i] $(lsblk -dnpo NAME,SIZE,MODEL,SERIAL,TRAN,RM "$dev")"
-            ((i++))
+        for i in "${!devices[@]}"; do
+            dev="${devices[$i]}"
+            echo "[$((i + 1))] $(lsblk -dnpo NAME,SIZE,MODEL,SERIAL,TRAN,RM "$dev" | sed -E 's/[[:space:]]+/ /g')"
         done
 
         echo
@@ -205,13 +220,15 @@ select_device() {
         esac
     fi
 
+    TARGET_DEV="$(readlink -f "$TARGET_DEV" 2>/dev/null || printf '%s' "$TARGET_DEV")"
+
     if [[ ! -b "$TARGET_DEV" ]]; then
         err "El dispositivo no existe: $TARGET_DEV"
         exit 1
     fi
 
     local dev_type
-    dev_type="$(lsblk -dnpo TYPE "$TARGET_DEV" | awk '{print $1}')"
+    dev_type="$(lsblk -dno TYPE "$TARGET_DEV" | head -n 1 | tr -d '[:space:]')"
 
     if [[ "$dev_type" != "disk" ]]; then
         err "Debes seleccionar el disco completo, no una partición."
