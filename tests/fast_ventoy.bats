@@ -93,6 +93,43 @@ load 'helpers/setup'
     [ "$status" -eq 2 ]
 }
 
+@test "install_ventoy responde las confirmaciones de Ventoy2Disk" {
+    cat >"$BATS_TEST_TMPDIR/Ventoy2Disk.sh" <<'MOCK'
+#!/usr/bin/env bash
+read -r first
+read -r second
+[[ "$first" == "y" && "$second" == "y" ]]
+MOCK
+    chmod +x "$BATS_TEST_TMPDIR/Ventoy2Disk.sh"
+
+    WORKDIR="$BATS_TEST_TMPDIR"
+    VENTOY_DIR="$BATS_TEST_TMPDIR"
+    TARGET_DEV="/dev/fake"
+    SUDO=""
+    VENTOY_MODE="-i"
+
+    run install_ventoy
+    [ "$status" -eq 0 ]
+}
+
+@test "install_ventoy propaga el codigo de salida de Ventoy2Disk" {
+    cat >"$BATS_TEST_TMPDIR/Ventoy2Disk.sh" <<'MOCK'
+#!/usr/bin/env bash
+exit 7
+MOCK
+    chmod +x "$BATS_TEST_TMPDIR/Ventoy2Disk.sh"
+
+    WORKDIR="$BATS_TEST_TMPDIR"
+    VENTOY_DIR="$BATS_TEST_TMPDIR"
+    TARGET_DEV="/dev/fake"
+    SUDO=""
+    VENTOY_MODE="-i"
+
+    run install_ventoy
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"código de salida 7"* ]]
+}
+
 @test "--version imprime la version" {
     run bash "$PROJECT_ROOT/fast_ventoy.sh" --version
     [ "$status" -eq 0 ]

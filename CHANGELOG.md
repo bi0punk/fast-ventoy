@@ -16,6 +16,8 @@ y este proyecto sigue [Semantic Versioning](https://semver.org/lang/es/).
 - La verificación SHA256 descargaba una URL inexistente (`*.tar.gz.sha256`); ahora usa
   `sha256.txt` del release y es fail-closed.
 - El mensaje de error de `Ventoy2Disk.sh` ahora informa el código de salida real.
+- `Ventoy2Disk.sh` recibe respuestas automáticas a su confirmación `Continue? (y/n)`,
+  lo que permite el modo `--yes` no interactivo.
 
 ### Añadido
 

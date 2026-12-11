@@ -766,9 +766,14 @@ install_ventoy() {
 
     refresh_sudo
 
+    # Ventoy2Disk.sh pide su propia confirmación "Continue? (y/n)".
+    # La respondemos automáticamente porque este script ya confirmó antes.
+    local answers="$WORKDIR/ventoy_answers.txt"
+    printf 'y\ny\ny\ny\ny\n' >"$answers"
+
     INSTALLING=1
     local rc=0
-    run_sudo "$VENTOY_DIR/Ventoy2Disk.sh" "$VENTOY_MODE" "$TARGET_DEV" || rc=$?
+    run_sudo "$VENTOY_DIR/Ventoy2Disk.sh" "$VENTOY_MODE" "$TARGET_DEV" <"$answers" || rc=$?
     INSTALLING=0
 
     if ((rc != 0)); then
