@@ -5,7 +5,7 @@ Todos los cambios relevantes de este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y este proyecto sigue [Semantic Versioning](https://semver.org/lang/es/).
 
-## [Unreleased]
+## [2.1.0] - 2026-12-11
 
 ### Corregido
 
@@ -30,6 +30,16 @@ y este proyecto sigue [Semantic Versioning](https://semver.org/lang/es/).
 - Comprobación de dispositivo de solo lectura y aviso de tamaño insuficiente.
 - Los menús de dispositivo y modo reintentan ante una opción inválida.
 - `--dry-run` comprueba si `sha256.txt` está disponible en el release.
+- Documentación de limitaciones, solución de problemas y variables de entorno.
+- `CODE_OF_CONDUCT.md` y flujo de release documentado en `CONTRIBUTING.md`.
+- CI: verificación previa al release, timeouts, `persist-credentials: false` y checksum
+  de `shfmt`.
+
+### Cambiado
+
+- Versión `2.1.0`.
+- `--help` documenta `--device`/`--mode` y las variables de entorno.
+- El árbol del README y la página man reflejan el flujo actual.
 
 ## [2.0.0] - 2026-12-11
 

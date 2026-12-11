@@ -12,7 +12,7 @@ export LC_ALL=C
 # ============================================================
 
 readonly SCRIPT_NAME="${BASH_SOURCE[0]##*/}"
-readonly VERSION="2.0.0"
+readonly VERSION="2.1.0"
 readonly PROMPT_TIMEOUT="${PROMPT_TIMEOUT:-120}"
 
 if [[ -t 1 && -z "${NO_COLOR+x}" && "${TERM:-}" != "dumb" ]]; then
@@ -343,7 +343,7 @@ Uso: ${SCRIPT_NAME} [opciones]
 Opciones:
   -d, --device DEV         Dispositivo destino (ej. /dev/sdb)
   -m, --mode MODE          Modo: install, force o update
-  -y, --yes                No pedir confirmación (requiere --device)
+  -y, --yes                No pedir confirmación (requiere --device y --mode)
       --ventoy-version V   Instalar una versión concreta (ej. 1.1.19)
       --allow-internal     Permitir discos no marcados como removibles
       --insecure           Omitir SHA256 si no se puede descargar sha256.txt
@@ -356,8 +356,14 @@ Opciones:
 Ejemplos:
   ${SCRIPT_NAME}
   ${SCRIPT_NAME} --device /dev/sdb --mode install
-  ${SCRIPT_NAME} --device /dev/sdb --mode update --yes
+  ${SCRIPT_NAME} --device=/dev/sdb --mode=update --yes
   ${SCRIPT_NAME} --dry-run --device /dev/sdb --mode force
+
+Variables de entorno:
+  PROMPT_TIMEOUT   Segundos de espera en prompts (120 por defecto)
+  NO_COLOR         Desactiva los colores ANSI
+  GITHUB_TOKEN     Token opcional para la API de GitHub
+  GH_TOKEN         Alternativa a GITHUB_TOKEN
 EOF
 }
 
