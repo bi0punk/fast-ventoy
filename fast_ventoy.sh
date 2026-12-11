@@ -190,7 +190,16 @@ verify_sha256() {
     local base expected actual
 
     base="$(basename "$file")"
-    expected="$(awk -v f="$base" '$2 == f { print $1; exit }' "$sums")"
+    expected="$(awk -v f="$base" '
+        {
+            name = $2
+            sub(/^\*/, "", name)
+            if (name == f) {
+                print $1
+                exit
+            }
+        }
+    ' "$sums")"
 
     if [[ -z "$expected" ]]; then
         err "El archivo sha256.txt no contiene un hash para $base."
@@ -433,17 +442,25 @@ validate_target_device() {
         fi
     fi
 
-    local mountpoint
+    local mountpoint critical critical_hit
     while IFS= read -r mountpoint; do
         mountpoint="${mountpoint#"${mountpoint%%[![:space:]]*}"}"
         mountpoint="${mountpoint%"${mountpoint##*[![:space:]]}"}"
         [[ -z "$mountpoint" ]] && continue
+
+        critical_hit=""
         for critical in "${critical_mounts[@]}"; do
-            if [[ "$mountpoint" == "$critical" ]]; then
-                err "El dispositivo tiene montado un punto critico ($mountpoint). Abortando."
-                exit 1
+            if [[ "$mountpoint" == "$critical" ]] ||
+                [[ "$critical" != "/" && "$mountpoint" == "$critical/"* ]]; then
+                critical_hit="$critical"
+                break
             fi
         done
+
+        if [[ -n "$critical_hit" ]]; then
+            err "El dispositivo tiene montado un punto critico ($mountpoint). Abortando."
+            exit 1
+        fi
     done < <(lsblk -lnpo MOUNTPOINTS "$dev" 2>/dev/null || true)
 
     if ! is_removable_device "$dev"; then

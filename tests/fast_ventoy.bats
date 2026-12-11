@@ -40,6 +40,35 @@ load 'helpers/setup'
     [[ "$output" == *"no contiene un hash"* ]]
 }
 
+@test "verify_sha256 acepta el marcador binario (*) de sha256sum" {
+    local file="$BATS_TEST_TMPDIR/ventoy-1.0-test-linux.tar.gz"
+    printf 'contenido de prueba' >"$file"
+    local hash
+    hash="$(sha256sum "$file" | awk '{ print $1 }')"
+    printf '%s *%s\n' "$hash" "$(basename "$file")" >"$BATS_TEST_TMPDIR/sha256.txt"
+
+    run verify_sha256 "$file" "$BATS_TEST_TMPDIR/sha256.txt"
+    [ "$status" -eq 0 ]
+}
+
+@test "validate_target_device rechaza el disco raiz" {
+    make_mock findmnt 'echo /dev/sda2'
+    make_mock lsblk 'case "$*" in *PKNAME*) echo sda ;; *) printf "{\"blockdevices\":[]}" ;; esac'
+
+    run validate_target_device /dev/sda
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"sistema de archivos raiz"* ]]
+}
+
+@test "validate_target_device rechaza montajes criticos anidados" {
+    make_mock findmnt 'echo /dev/sda2'
+    make_mock lsblk 'case "$*" in *MOUNTPOINTS*) echo /home/usuario ;; *PKNAME*) echo sda ;; *) printf "{\"blockdevices\":[]}" ;; esac'
+
+    run validate_target_device /dev/sdb
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"punto critico"* ]]
+}
+
 @test "get_usb_devices detecta USB y removibles y descarta SATA" {
     export LSBLK_JSON="$FIXTURES/lsblk_mixed.json"
     make_mock lsblk 'cat "$LSBLK_JSON"'
