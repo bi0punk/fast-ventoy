@@ -15,6 +15,9 @@ y este proyecto sigue [Semantic Versioning](https://semver.org/lang/es/).
 - Se rechazan discos con volúmenes LVM/RAID/cifrados activos.
 - La confirmación final muestra el modo elegido y se solicita antes de descargar
   y desmontar; el modo se elige antes de confirmar.
+- `--quiet` solo silencia información; las advertencias y errores siguen visibles.
+- `--log` registra también la salida de `Ventoy2Disk.sh` y la información silenciada
+  por `--quiet`, con permisos 600.
 
 ## [2.0.0] - 2026-12-11
 

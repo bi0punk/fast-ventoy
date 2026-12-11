@@ -355,6 +355,46 @@ JSON
     [[ "$output" != *"UMOUNT"* ]]
 }
 
+@test "warn se muestra aunque QUIET=1" {
+    QUIET=1
+    run warn "ADVERTENCIA-VISIBLE"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"ADVERTENCIA-VISIBLE"* ]]
+}
+
+@test "info con QUIET=1 no se muestra pero si se registra" {
+    LOG_FILE="$BATS_TEST_TMPDIR/quiet.log"
+    : >"$LOG_FILE"
+    QUIET=1
+
+    run info "INFO-REGISTRADA"
+    [ -z "$output" ]
+    run grep -q "INFO-REGISTRADA" "$LOG_FILE"
+    [ "$status" -eq 0 ]
+}
+
+@test "install_ventoy registra la salida de Ventoy2Disk en el log" {
+    cat >"$BATS_TEST_TMPDIR/Ventoy2Disk.sh" <<'MOCK'
+#!/usr/bin/env bash
+read -r _ || true
+echo "SALIDA-VENTOY"
+MOCK
+    chmod +x "$BATS_TEST_TMPDIR/Ventoy2Disk.sh"
+
+    LOG_FILE="$BATS_TEST_TMPDIR/ventoy.log"
+    : >"$LOG_FILE"
+    WORKDIR="$BATS_TEST_TMPDIR"
+    VENTOY_DIR="$BATS_TEST_TMPDIR"
+    TARGET_DEV="/dev/fake"
+    SUDO=""
+    VENTOY_MODE="-i"
+
+    run install_ventoy
+    [ "$status" -eq 0 ]
+    run grep -q "SALIDA-VENTOY" "$LOG_FILE"
+    [ "$status" -eq 0 ]
+}
+
 @test "mode_description describe el modo de operacion" {
     VENTOY_MODE="-u"
     [ "$(mode_description)" = "actualizar Ventoy (conserva los datos)" ]

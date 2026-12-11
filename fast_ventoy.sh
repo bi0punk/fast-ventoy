@@ -80,16 +80,18 @@ _emit() {
     local message="$1"
     local fd="${2:-1}"
 
-    printf '%s\n' "$message" >&"$fd"
+    if ((!QUIET)) || ((fd == 2)); then
+        printf '%s\n' "$message" >&"$fd"
+    fi
 
     if [[ -n "$LOG_FILE" ]]; then
         printf '%s\n' "$message" | sed -E 's/\x1B\[[0-9;]*m//g' >>"$LOG_FILE"
     fi
 }
 
-log() { ((QUIET)) || _emit "${GREEN}[OK]${RESET} $*"; }
-info() { ((QUIET)) || _emit "${CYAN}[INFO]${RESET} $*"; }
-warn() { ((QUIET)) || _emit "${YELLOW}[WARN]${RESET} $*"; }
+log() { _emit "${GREEN}[OK]${RESET} $*"; }
+info() { _emit "${CYAN}[INFO]${RESET} $*"; }
+warn() { _emit "${YELLOW}[WARN]${RESET} $*" 2; }
 err() { _emit "${RED}[ERROR]${RESET} $*" 2; }
 
 read_timed() {
@@ -140,6 +142,7 @@ check_dependencies() {
     need_cmd sync
     need_cmd umount
     need_cmd chmod
+    need_cmd tee
 
     if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
         err "Necesitas curl o wget instalado."
@@ -157,6 +160,8 @@ init_log() {
         err "No se puede escribir el archivo de log indicado."
         exit 2
     fi
+
+    chmod 600 "$LOG_FILE" 2>/dev/null || true
 }
 
 download_file() {
@@ -964,7 +969,16 @@ install_ventoy() {
 
     INSTALLING=1
     local rc=0
-    run_sudo "$VENTOY_DIR/Ventoy2Disk.sh" "$VENTOY_MODE" "$TARGET_DEV" <"$answers" || rc=$?
+
+    if [[ -n "$LOG_FILE" ]]; then
+        set +e
+        run_sudo "$VENTOY_DIR/Ventoy2Disk.sh" "$VENTOY_MODE" "$TARGET_DEV" <"$answers" 2>&1 | tee -a "$LOG_FILE"
+        rc=${PIPESTATUS[0]}
+        set -e
+    else
+        run_sudo "$VENTOY_DIR/Ventoy2Disk.sh" "$VENTOY_MODE" "$TARGET_DEV" <"$answers" || rc=$?
+    fi
+
     INSTALLING=0
 
     if ((rc != 0)); then
