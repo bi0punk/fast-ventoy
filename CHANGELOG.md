@@ -18,6 +18,8 @@ y este proyecto sigue [Semantic Versioning](https://semver.org/lang/es/).
 - El mensaje de error de `Ventoy2Disk.sh` ahora informa el código de salida real.
 - `Ventoy2Disk.sh` recibe respuestas automáticas a su confirmación `Continue? (y/n)`,
   lo que permite el modo `--yes` no interactivo.
+- `read_timed` distingue entre timeout y fin de entrada (EOF).
+- El archivo de `--log` se guarda sin códigos ANSI y se valida su ruta.
 
 ### Añadido
 

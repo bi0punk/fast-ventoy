@@ -159,6 +159,27 @@ MOCK
     [[ "$output" == *"código de salida 7"* ]]
 }
 
+@test "read_timed distingue EOF de timeout" {
+    run bash -c "source '$PROJECT_ROOT/fast_ventoy.sh'; read_timed 'P: ' value 2 </dev/null"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Entrada cerrada (EOF)"* ]]
+}
+
+@test "_emit escribe el log sin codigos ANSI" {
+    LOG_FILE="$BATS_TEST_TMPDIR/run.log"
+    _emit $'\033[32mhola\033[0m'
+
+    run cat "$LOG_FILE"
+    [ "$output" = "hola" ]
+}
+
+@test "init_log rechaza una ruta no escribible" {
+    LOG_FILE="/ruta/que/no/existe/run.log"
+    run init_log
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"No se puede escribir"* ]]
+}
+
 @test "--version imprime la version" {
     run bash "$PROJECT_ROOT/fast_ventoy.sh" --version
     [ "$status" -eq 0 ]

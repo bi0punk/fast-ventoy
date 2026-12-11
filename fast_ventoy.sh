@@ -83,7 +83,7 @@ _emit() {
     printf '%s\n' "$message" >&"$fd"
 
     if [[ -n "$LOG_FILE" ]]; then
-        printf '%s\n' "$message" >>"$LOG_FILE"
+        printf '%s\n' "$message" | sed -E 's/\x1B\[[0-9;]*m//g' >>"$LOG_FILE"
     fi
 }
 
@@ -97,10 +97,19 @@ read_timed() {
     local varname="$2"
     local timeout="${3:-$PROMPT_TIMEOUT}"
     local input=""
+    local rc=0
 
-    if ! IFS= read -r -t "$timeout" -p "$prompt" input; then
+    IFS= read -r -t "$timeout" -p "$prompt" input || rc=$?
+
+    if ((rc > 128)); then
         echo
         warn "Tiempo de espera agotado (${timeout}s). Saliendo."
+        exit 1
+    fi
+
+    if ((rc != 0)); then
+        echo
+        warn "Entrada cerrada (EOF). Saliendo."
         exit 1
     fi
 
@@ -130,6 +139,16 @@ check_dependencies() {
         echo "Debian/Ubuntu/Kali:"
         echo "  sudo apt update && sudo apt install -y curl wget tar"
         exit 1
+    fi
+}
+
+init_log() {
+    [[ -n "$LOG_FILE" ]] || return 0
+
+    if ! : >"$LOG_FILE" 2>/dev/null; then
+        LOG_FILE=""
+        err "No se puede escribir el archivo de log indicado."
+        exit 2
     fi
 }
 
@@ -842,6 +861,7 @@ show_result() {
 
 main() {
     parse_args "$@"
+    init_log
 
     header
 
