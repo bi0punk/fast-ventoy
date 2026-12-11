@@ -679,6 +679,15 @@ validate_target_device() {
         exit 1
     fi
 
+    local part_name
+    while IFS= read -r part_name; do
+        [[ -z "$part_name" ]] && continue
+        if lsblk -sno TYPE "/dev/$part_name" 2>/dev/null | grep -qE '^(raid|lvm|crypt)$'; then
+            err "El dispositivo $dev participa en un volumen LVM/RAID/cifrado activo (partición $part_name). Abortando."
+            exit 1
+        fi
+    done < <(jq -r '.. | objects | select(.type == "part") | .name // empty' <<<"$holder_json")
+
     local mountpoint critical critical_hit
     while IFS= read -r mountpoint; do
         [[ -z "$mountpoint" ]] && continue

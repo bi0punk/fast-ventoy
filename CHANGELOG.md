@@ -13,6 +13,7 @@ y este proyecto sigue [Semantic Versioning](https://semver.org/lang/es/).
   montajes, en lugar de asumir que no hay particiones montadas.
 - Se desactiva el swap activo del USB antes de escribir.
 - Se rechazan discos con volúmenes LVM/RAID/cifrados activos.
+- La detección de RAID también revisa las particiones que forman parte de un array.
 - La confirmación final muestra el modo elegido y se solicita antes de descargar
   y desmontar; el modo se elige antes de confirmar.
 - `--quiet` solo silencia información; las advertencias y errores siguen visibles.

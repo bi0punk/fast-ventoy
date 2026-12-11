@@ -81,6 +81,22 @@ load 'helpers/setup'
     [[ "$output" == *"LVM/RAID/cifrados activos"* ]]
 }
 
+@test "validate_target_device detecta RAID activo en una particion" {
+    make_mock findmnt 'echo /dev/sda2'
+    make_mock lsblk 'case "$*" in
+        *"NAME,TYPE"*) printf "{\"blockdevices\":[{\"name\":\"sdb\",\"type\":\"disk\",\"children\":[{\"name\":\"sdb1\",\"type\":\"part\"}]}]}" ;;
+        *"-sno NAME"*) printf "sda2\nsda\n" ;;
+        *"-sno TYPE"*"/dev/sdb1"*) printf "part\nraid1\n" ;;
+        *PKNAME*) echo sda ;;
+        *TYPE*) case "$*" in *"/dev/sda2"*) echo part ;; *) echo disk ;; esac ;;
+        *) echo "" ;;
+    esac'
+
+    run validate_target_device /dev/sdb
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"participa en un volumen"* ]]
+}
+
 @test "validate_target_device rechaza montajes criticos anidados" {
     make_mock findmnt 'echo /dev/sda2'
     make_mock lsblk 'case "$*" in
