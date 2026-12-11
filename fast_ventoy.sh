@@ -15,7 +15,7 @@ readonly SCRIPT_NAME="${BASH_SOURCE[0]##*/}"
 readonly VERSION="2.0.0"
 readonly PROMPT_TIMEOUT="${PROMPT_TIMEOUT:-120}"
 
-if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
+if [[ -t 1 && -z "${NO_COLOR+x}" && "${TERM:-}" != "dumb" ]]; then
     RED="\033[31m"
     GREEN="\033[32m"
     YELLOW="\033[33m"
@@ -266,8 +266,8 @@ require_root_or_sudo() {
 }
 
 header() {
-    if [[ -t 1 ]] && ((!QUIET)); then
-        clear
+    if [[ -t 1 ]] && ((!QUIET)) && [[ "${TERM:-}" != "dumb" ]]; then
+        clear 2>/dev/null || true
     fi
     echo -e "${BOLD}${BLUE}"
     echo "============================================================"

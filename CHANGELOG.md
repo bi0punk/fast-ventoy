@@ -18,6 +18,8 @@ y este proyecto sigue [Semantic Versioning](https://semver.org/lang/es/).
 - `--quiet` solo silencia información; las advertencias y errores siguen visibles.
 - `--log` registra también la salida de `Ventoy2Disk.sh` y la información silenciada
   por `--quiet`, con permisos 600.
+- `NO_COLOR` (incluido vacío) y `TERM=dumb` desactivan los colores.
+- `header` no aborta si `clear` no está disponible o `TERM` no está definido.
 
 ## [2.0.0] - 2026-12-11
 
