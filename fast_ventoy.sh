@@ -37,6 +37,7 @@ WORKDIR=""
 VENTOY_DIR=""
 RELEASE_TAG=""
 INSECURE=0
+ALLOW_INTERNAL=0
 
 cleanup() {
     if [[ -n "${WORKDIR:-}" && -d "$WORKDIR" ]]; then
@@ -199,6 +200,71 @@ get_usb_devices() {
         | sort -u
 }
 
+is_removable_device() {
+    local dev="$1"
+    lsblk -J -o NAME,PATH,TYPE,TRAN,RM "$dev" 2>/dev/null \
+        | jq -e '
+            .blockdevices[0]?
+            | ((.tran // "" | ascii_downcase) == "usb")
+              or (.rm == true)
+              or (.rm == 1)
+              or (.rm == "1")
+        ' >/dev/null 2>&1
+}
+
+get_parent_disk() {
+    local src="$1"
+    local parent=""
+    parent="$(lsblk -no PKNAME "$src" 2>/dev/null | head -n 1 | tr -d '[:space:]')"
+
+    if [[ -n "$parent" ]]; then
+        printf '/dev/%s\n' "$parent"
+    else
+        readlink -f "$src"
+    fi
+}
+
+validate_target_device() {
+    local dev="$1"
+    local root_src root_disk dev_real root_real
+    local critical_mounts=(/ /boot /boot/efi /home /usr /var /opt /srv)
+
+    dev_real="$(readlink -f "$dev")"
+
+    root_src="$(findmnt -n -o SOURCE / 2>/dev/null || true)"
+    if [[ -n "$root_src" ]]; then
+        root_disk="$(get_parent_disk "$root_src")"
+        root_real="$(readlink -f "$root_disk" 2>/dev/null || true)"
+        if [[ -n "$root_real" && "$dev_real" == "$root_real" ]]; then
+            err "El dispositivo $dev contiene el sistema de archivos raiz (/). Abortando."
+            exit 1
+        fi
+    fi
+
+    local mountpoint
+    while IFS= read -r mountpoint; do
+        mountpoint="${mountpoint#"${mountpoint%%[![:space:]]*}"}"
+        mountpoint="${mountpoint%"${mountpoint##*[![:space:]]}"}"
+        [[ -z "$mountpoint" ]] && continue
+        for critical in "${critical_mounts[@]}"; do
+            if [[ "$mountpoint" == "$critical" ]]; then
+                err "El dispositivo tiene montado un punto critico ($mountpoint). Abortando."
+                exit 1
+            fi
+        done
+    done < <(lsblk -lnpo MOUNTPOINTS "$dev" 2>/dev/null || true)
+
+    if ! is_removable_device "$dev"; then
+        if (( ALLOW_INTERNAL )); then
+            warn "Dispositivo no marcado como USB/removible; continuando por --allow-internal."
+        else
+            err "El dispositivo $dev no parece USB/removible."
+            echo "Si estas completamente seguro, usa --allow-internal."
+            exit 1
+        fi
+    fi
+}
+
 select_device() {
     local devices=() opt i dev
 
@@ -263,6 +329,8 @@ select_device() {
         echo "Ejemplo incorrecto: /dev/sdb1"
         exit 1
     fi
+
+    validate_target_device "$TARGET_DEV"
 
     echo
     echo -e "${BOLD}${YELLOW}Dispositivo seleccionado:${RESET}"
