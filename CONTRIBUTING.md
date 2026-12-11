@@ -18,9 +18,15 @@
 ## Comprobaciones locales
 
 ```bash
-bash -n fast_ventoy.sh
-shellcheck -x -S warning fast_ventoy.sh tests/helpers/setup.bash
-shfmt -d -i 4 -ci fast_ventoy.sh
+make check
+```
+
+O manualmente:
+
+```bash
+bash -n fast_ventoy.sh install.sh
+shellcheck -x -S warning fast_ventoy.sh install.sh tests/helpers/setup.bash completions/fast-ventoy.bash
+shfmt -d -i 4 -ci fast_ventoy.sh install.sh completions/fast-ventoy.bash
 bats tests/
 ```
 

@@ -35,6 +35,8 @@ y este proyecto sigue [Semantic Versioning](https://semver.org/lang/es/).
 - CI con `bash -n`, ShellCheck, `shfmt` y tests.
 - `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md` y plantillas de GitHub.
 - `install.sh` con soporte `PREFIX`/`DESTDIR`, página man y autocompletado Bash/Zsh.
+- `Makefile`, `.editorconfig` y `.pre-commit-config.yaml` para desarrollo local.
+- Workflow de release automático al publicar un tag `vX.Y.Z`.
 
 ### Cambiado
 

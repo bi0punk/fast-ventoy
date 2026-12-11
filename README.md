@@ -208,6 +208,16 @@ CI (GitHub Actions) ejecuta en cada push a `dev`/`main` y en cada PR:
 - suite de tests con `bats`
 - smoke test de `--version` y `--help`
 
+### Desarrollo rápido
+
+```bash
+make check    # lint + tests
+make format   # aplica shfmt
+make install  # instala con ./install.sh
+```
+
+Los tags `vX.Y.Z` disparan el workflow de release, que publica un tarball y su SHA256.
+
 ## Estructura del repositorio
 
 ```
@@ -225,8 +235,12 @@ fast-ventoy/
 │   └── fixtures/               # JSON de lsblk para tests
 ├── .github/
 │   ├── workflows/ci.yml        # CI
+│   ├── workflows/release.yml   # Release por tag
 │   ├── ISSUE_TEMPLATE/
 │   └── PULL_REQUEST_TEMPLATE.md
+├── Makefile                    # make check / format / install
+├── .editorconfig
+├── .pre-commit-config.yaml
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
 ├── SECURITY.md
