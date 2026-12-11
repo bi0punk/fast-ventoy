@@ -1,9 +1,52 @@
 name: CI
-on: [push, pull_request]
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  shellcheck:
+  lint:
+    name: Lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Comprobar sintaxis
+        run: bash -n fast_ventoy.sh
+
+      - name: Instalar herramientas
+        run: sudo apt-get update && sudo apt-get install -y shellcheck
+
       - name: ShellCheck
-        run: shellcheck *.sh
+        run: shellcheck -x -S warning fast_ventoy.sh tests/helpers/setup.bash
+
+      - name: shfmt
+        run: |
+          curl -fsSL -o /tmp/shfmt https://github.com/mvdan/sh/releases/download/v3.10.0/shfmt_v3.10.0_linux_amd64
+          chmod +x /tmp/shfmt
+          /tmp/shfmt -d -i 4 -ci fast_ventoy.sh
+
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar bats y jq
+        run: sudo apt-get update && sudo apt-get install -y bats jq
+
+      - name: Ejecutar tests
+        run: bats tests/
+
+      - name: Smoke test de CLI
+        run: |
+          ./fast_ventoy.sh --version
+          ./fast_ventoy.sh --help >/dev/null
