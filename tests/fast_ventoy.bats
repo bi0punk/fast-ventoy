@@ -403,6 +403,22 @@ MOCK
     [[ "$(mode_description)" == *"forzar instalación limpia"* ]]
 }
 
+@test "has_ventoy_installed detecta las particiones de Ventoy" {
+    make_mock lsblk 'printf "VTOYEFI\nVentoy\n"'
+    TARGET_DEV="/dev/sdb"
+
+    run has_ventoy_installed
+    [ "$status" -eq 0 ]
+}
+
+@test "has_ventoy_installed es falso sin labels de Ventoy" {
+    make_mock lsblk 'printf "Datos\n"'
+    TARGET_DEV="/dev/sdb"
+
+    run has_ventoy_installed
+    [ "$status" -ne 0 ]
+}
+
 @test "http_get envia Authorization si GITHUB_TOKEN esta definido" {
     export ARGS_FILE="$BATS_TEST_TMPDIR/curl.args"
     make_mock curl 'printf "%s\n" "$*" > "$ARGS_FILE"; printf "{}"'

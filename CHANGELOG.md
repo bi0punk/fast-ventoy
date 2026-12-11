@@ -26,6 +26,7 @@ y este proyecto sigue [Semantic Versioning](https://semver.org/lang/es/).
 ### Añadido
 
 - Soporte de `--opcion=valor` (por ejemplo `--device=/dev/sdb`).
+- Detección de Ventoy ya instalado para recomendar `update` o `install`.
 
 ## [2.0.0] - 2026-12-11
 

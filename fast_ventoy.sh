@@ -542,6 +542,13 @@ get_swap_devices() {
         '
 }
 
+has_ventoy_installed() {
+    local labels
+    labels="$(lsblk -no LABEL "$TARGET_DEV" 2>/dev/null || true)"
+
+    grep -qE '^(VTOYEFI|Ventoy)$' <<<"$labels"
+}
+
 get_parent_disk() {
     local src="$1"
     local cur parent type i
@@ -960,6 +967,11 @@ select_mode() {
     local mode
 
     if [[ -n "$VENTOY_MODE" ]]; then
+        if [[ "$VENTOY_MODE" == "-u" ]] && ! has_ventoy_installed; then
+            warn "No se detectó Ventoy en $TARGET_DEV; la actualización (-u) podría fallar."
+        elif [[ "$VENTOY_MODE" != "-u" ]] && has_ventoy_installed; then
+            warn "Ya hay Ventoy en $TARGET_DEV; se sobrescribirá."
+        fi
         info "Modo seleccionado por parámetro: $VENTOY_MODE"
         return 0
     fi
@@ -971,6 +983,13 @@ select_mode() {
 
     echo
     echo -e "${BOLD}Modo de operación:${RESET}"
+    echo
+
+    if has_ventoy_installed; then
+        info "Se detectó Ventoy en $TARGET_DEV; se recomienda actualizar ([3])."
+    else
+        info "No se detectó Ventoy en $TARGET_DEV; se recomienda instalar ([1])."
+    fi
     echo
     echo "[1] Instalar Ventoy desde cero BORRANDO el USB"
     echo "[2] Forzar instalación limpia BORRANDO el USB"
@@ -1056,9 +1075,7 @@ show_result() {
     lsblk -o NAME,SIZE,FSTYPE,LABEL,MOUNTPOINTS,MODEL "$TARGET_DEV"
     echo
 
-    local labels
-    labels="$(lsblk -no LABEL "$TARGET_DEV" 2>/dev/null || true)"
-    if grep -qE 'VTOYEFI|Ventoy' <<<"$labels"; then
+    if has_ventoy_installed; then
         log "Particiones de Ventoy detectadas en $TARGET_DEV."
     else
         warn "No se detectaron labels de Ventoy; verifica el estado del dispositivo."
