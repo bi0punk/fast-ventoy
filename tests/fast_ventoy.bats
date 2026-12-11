@@ -261,6 +261,51 @@ MOCK
     [[ "$output" == *"No se puede escribir"* ]]
 }
 
+@test "unmount_partitions falla si no puede leer los montajes" {
+    make_mock lsblk 'exit 1'
+    TARGET_DEV="/dev/sdb"
+
+    run unmount_partitions
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"No se pudo determinar"* ]]
+}
+
+@test "unmount_partitions no hace nada si no hay montajes" {
+    make_mock lsblk 'printf "{\"blockdevices\":[]}"'
+    TARGET_DEV="/dev/sdb"
+
+    run unmount_partitions
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"No hay particiones montadas"* ]]
+}
+
+@test "unmount_partitions desmonta las particiones montadas" {
+    export LSBLK_JSON="$BATS_TEST_TMPDIR/mounted.json"
+    cat >"$LSBLK_JSON" <<'JSON'
+{
+  "blockdevices": [
+    {
+      "name": "sdb",
+      "path": "/dev/sdb",
+      "type": "disk",
+      "mountpoints": [],
+      "children": [
+        { "name": "sdb1", "path": "/dev/sdb1", "type": "part", "mountpoints": ["/media/usb"] }
+      ]
+    }
+  ]
+}
+JSON
+    make_mock lsblk 'cat "$LSBLK_JSON"'
+    make_mock umount 'echo "UMOUNT $*"'
+    TARGET_DEV="/dev/sdb"
+    SUDO=""
+
+    run unmount_partitions
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"UMOUNT /dev/sdb1"* ]]
+}
+
 @test "install.sh instala y desinstala en DESTDIR" {
     local pkg="$BATS_TEST_TMPDIR/pkg"
 

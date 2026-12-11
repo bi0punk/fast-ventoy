@@ -664,16 +664,22 @@ unmount_partitions() {
     info "Revisando particiones montadas..."
 
     local mounted_parts=()
-    mapfile -t mounted_parts < <(
-        lsblk_mountpoints_json "$TARGET_DEV" |
-            jq -r '
-                .blockdevices[]?
-                | ..
-                | objects
-                | select([((.mountpoints[]?) // (.mountpoint?)) | select(. != null and . != "")] | length > 0)
-                | (.path // ("/dev/" + .name))
-            '
-    )
+    local output=""
+
+    if ! output="$(lsblk_mountpoints_json "$TARGET_DEV" | jq -r '
+        .blockdevices[]?
+        | ..
+        | objects
+        | select([((.mountpoints[]?) // (.mountpoint?)) | select(. != null and . != "")] | length > 0)
+        | (.path // ("/dev/" + .name))
+    ')"; then
+        err "No se pudo determinar si hay particiones montadas en $TARGET_DEV."
+        exit 1
+    fi
+
+    if [[ -n "$output" ]]; then
+        mapfile -t mounted_parts <<<"$output"
+    fi
 
     if [[ "${#mounted_parts[@]}" -eq 0 ]]; then
         log "No hay particiones montadas."
