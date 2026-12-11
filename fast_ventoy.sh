@@ -723,12 +723,12 @@ download_ventoy() {
     fi
 
     if command -v curl >/dev/null 2>&1; then
-        if ! api_json="$(curl -fsSL "$api_url")"; then
+        if ! api_json="$(curl -fsSL "$api_url" 2>/dev/null)"; then
             err "$fetch_error"
             exit 1
         fi
     else
-        if ! api_json="$(wget -qO- "$api_url")"; then
+        if ! api_json="$(wget -qO- "$api_url" 2>/dev/null)"; then
             err "$fetch_error"
             exit 1
         fi
